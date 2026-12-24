@@ -41,19 +41,18 @@ const EDUCATION_KEYWORDS =
 
 const EG_SOURCES = [
   'اليوم السابع', 'صدى البلد', 'القاهرة 24', 'مصراوي', 'الشروق', 'الدستور',
-  'تحيا مصر', 'فيتو', 'كشكول', 'السبورة', 'صوت الأمة', 'البوابة نيوز',
-  'المال', 'البورصة', 'النهار', 'الهيئة الوطنية للإعلام',
+  'فيتو', 'كشكول', 'صوت الأمة',
 ];
 
+// Strictly verified open Egyptian education publishers that return full readable HTML (HTTP 200)
 const EG_DOMAINS = [
   'youm7.com', 'elbalad.news', 'cairo24.com', 'masrawy.com', 'shorouknews.com',
-  'dostor.org', 'tahiamasr.com', 'vetogate.com', 'soutalomma.com', 'maspero.eg',
+  'dostor.org', 'vetogate.com', 'soutalomma.com',
   'egypttelegraph.com', 'kashqol.com', 'filgamaa.com', 'youlyou.com',
-  'alsbbora.info', 'albawabhnews.com', 'almalnews.com',
 ];
 
-// Domains known to block automated fetching with Cloudflare JS challenges
-// Excluded from main feed so every story opens in FULL directly inside the site!
+// Domains blocked by Cloudflare/403 JS challenges, video-only stubs, or non-Egyptian sources —
+// excluded completely so EVERY news card opens in FULL inside the site!
 const BLOCKED_CLOUDFLARE_DOMAINS = [
   'almasryalyoum.com',
   'elwatannews.com',
@@ -61,6 +60,13 @@ const BLOCKED_CLOUDFLARE_DOMAINS = [
   'akhbarelyom.com',
   'mobtada.com',
   'elghad.news',
+  'daralmaref.com',
+  'roayahnews.com',
+  'elbaladtv.net',
+  'nafeza2world.com',
+  'tahiamasr.com',
+  'mshireb.com',
+  'maspero.eg',
 ];
 
 interface RawRepoItem {
@@ -162,13 +168,10 @@ function isBlockedCloudflare(link: string): boolean {
   return BLOCKED_CLOUDFLARE_DOMAINS.some((d) => lower.includes(d));
 }
 
-function isEgyptianSource(source: string, link: string): boolean {
+function isEgyptianSource(_source: string, link: string): boolean {
   if (isBlockedCloudflare(link)) return false;
   const lower = link.toLowerCase();
-  return (
-    EG_SOURCES.some((s) => source.includes(s)) ||
-    EG_DOMAINS.some((d) => lower.includes(d))
-  );
+  return EG_DOMAINS.some((d) => lower.includes(d));
 }
 
 function isAllowedArticleUrl(rawUrl: string): boolean {
@@ -249,12 +252,15 @@ function cleanParagraphList(rawLines: string[]): string[] {
       .replace(/\s+/g, ' ')
       .trim();
 
-    if (cleaned.length < 30) continue;
+    // Keep short schedule/exam-date/bullet lines (e.g. "الخميس 21 يناير : العلوم")
+    const isImportantShortLine =
+      cleaned.length >= 16 && (/:|يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر|\d{4}|\d+%/.test(cleaned));
+    if (cleaned.length < 28 && !isImportantShortLine) continue;
     if (NOISE_PATTERNS.some((re) => re.test(cleaned))) continue;
 
     for (const part of splitLongParagraph(cleaned)) {
       const key = part.slice(0, 60);
-      if (part.length < 28 || seen.has(key)) continue;
+      if ((part.length < 24 && !isImportantShortLine) || seen.has(key)) continue;
       seen.add(key);
       out.push(part);
     }
@@ -360,6 +366,7 @@ async function extractFullArticle(url: string): Promise<ExtractedArticlePayload>
       '#articleBody',
       '#ArticleBody',
       '[itemprop="articleBody"]',
+      '.story',
       '.article-body',
       '.article-text',
       '.article_body',
@@ -370,6 +377,7 @@ async function extractFullArticle(url: string): Promise<ExtractedArticlePayload>
       '.paragraph-list',
       '.news-body',
       '.news-details',
+      '.entry-content-single',
       '.entry-content',
       '.post-content',
       '.details-body',
@@ -387,13 +395,43 @@ async function extractFullArticle(url: string): Promise<ExtractedArticlePayload>
       const container = $(sel).first();
       if (!container.length) continue;
 
-      const pEls = container.find('p');
-      const lines = pEls.length
-        ? pEls.map((_, el) => $(el).text()).get()
-        : container.text().split(/\n+/);
+      // 1) Collect semantic prose elements (<p>, <h2>, <h3>, <h4>, <li>)
+      const pLines = container
+        .find('p, h2, h3, h4, li')
+        .map((_, el) => $(el).text())
+        .get();
+      const cleanedP = cleanParagraphList(pLines);
+      const pLen = cleanedP.join(' ').length;
 
-      const cleaned = cleanParagraphList(lines);
-      const totalLen = cleaned.join(' ').length;
+      // 2) Fallback/augment for sites (like soutalomma.com or youm7.com) that wrap paragraphs in <div> or separate via <br>
+      const directBlockLines = container
+        .children('div, p, h2, h3, h4, ul, ol')
+        .map((_, el) => $(el).text())
+        .get();
+      const cleanedDiv = cleanParagraphList(directBlockLines);
+      const divLen = cleanedDiv.join(' ').length;
+
+      // 3) Plain HTML split on <br> / block boundaries if direct children are sparse
+      const rawSplitLines = (container.html() || '')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
+        .replace(/<[^>]+>/g, ' ')
+        .split(/\n+/)
+        .map((line) => decodeHtml(line));
+      const cleanedRaw = cleanParagraphList(rawSplitLines);
+      const rawLen = cleanedRaw.join(' ').length;
+
+      // Choose the richest clean extraction inside this container
+      let cleaned = cleanedP;
+      let totalLen = pLen;
+      if (divLen > totalLen * 1.15) {
+        cleaned = cleanedDiv;
+        totalLen = divLen;
+      }
+      if (rawLen > totalLen * 1.18 && cleanedRaw.length >= 2) {
+        cleaned = cleanedRaw;
+        totalLen = rawLen;
+      }
 
       if (totalLen > bestDomLen) {
         bestDomLen = totalLen;
@@ -420,7 +458,7 @@ async function extractFullArticle(url: string): Promise<ExtractedArticlePayload>
       }
     }
 
-    const ldParagraphs = ldBody ? cleanParagraphList(ldBody.split(/\n+|\r\n+/)) : [];
+    const ldParagraphs = ldBody ? cleanParagraphList(decodeHtml(ldBody).split(/\n+|\r\n+/)) : [];
 
     const chosenParagraphs =
       bestDomLen >= ldParagraphs.join(' ').length * 0.85 && bestDomLines.length >= 2
@@ -432,7 +470,7 @@ async function extractFullArticle(url: string): Promise<ExtractedArticlePayload>
     const fullBody = chosenParagraphs.join('\n\n');
     const wordCount = fullBody.split(/\s+/).filter(Boolean).length;
     const readingMinutes = Math.max(1, Math.ceil(wordCount / 180));
-    const fullAvailable = fullBody.length >= 180;
+    const fullAvailable = fullBody.length >= 180 && chosenParagraphs.length >= 2;
 
     const result: ExtractedArticlePayload = {
       url,
@@ -542,8 +580,9 @@ function normalizeList(rows: RawRepoItem[]): NormalizedArticle[] {
     const title = (r.title || '').trim();
     const link = (r.link || '').trim();
     if (!title || !link) continue;
-    // Skip Cloudflare-blocked domains so every article opens in FULL directly inside the site
-    if (isBlockedCloudflare(link)) continue;
+    // Enforce verified open Egyptian domains so EVERY article opens in FULL directly inside the site
+    if (!isEgyptianSource(r.source || '', link)) continue;
+    if (failedArticleUrls.has(link)) continue;
     if (BLOCK.test(title)) continue;
     if (NON_EG.test(title) && !/مصر|القاهرة|الجيزة|الإسكندرية|الأزهر/.test(title)) continue;
 
@@ -577,13 +616,28 @@ function normalizeList(rows: RawRepoItem[]): NormalizedArticle[] {
 }
 
 let cachedNews: { data: NormalizedArticle[]; fetchedAt: number; origin: 'live' | 'fallback' } | null = null;
+const failedArticleUrls = new Set<string>();
 let prewarming = false;
 
 function prewarmTopArticles(articles: NormalizedArticle[]) {
   if (prewarming) return;
   prewarming = true;
-  const targets = articles.slice(0, 12).filter((a) => !articleCache.has(a.link));
-  Promise.allSettled(targets.map((a) => extractFullArticle(a.link))).finally(() => {
+  const targets = articles.slice(0, 24).filter((a) => !articleCache.has(a.link));
+  Promise.allSettled(
+    targets.map(async (a) => {
+      const ext = await extractFullArticle(a.link);
+      if (!ext.fullAvailable) {
+        failedArticleUrls.add(a.link);
+      }
+    }),
+  ).finally(() => {
+    // Prune any articles whose full text failed to load so users never hit 2-line stubs
+    if (cachedNews && failedArticleUrls.size > 0) {
+      cachedNews = {
+        ...cachedNews,
+        data: cachedNews.data.filter((a) => !failedArticleUrls.has(a.link)),
+      };
+    }
     prewarming = false;
   });
 }
@@ -594,7 +648,7 @@ function readFallbackNews(): NormalizedArticle[] {
     const raw = fs.readFileSync(fallbackPath, 'utf-8');
     const parsed = JSON.parse(raw) as NormalizedArticle[];
     return parsed
-      .filter((item) => !isBlockedCloudflare(item.link))
+      .filter((item) => isEgyptianSource(item.source || '', item.link))
       .map((item) => ({ ...item, fullTextReady: true }));
   } catch {
     return [];

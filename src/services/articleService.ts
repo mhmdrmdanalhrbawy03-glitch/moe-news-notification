@@ -1,7 +1,7 @@
 import { ExtractedArticle } from '../types';
 
 const memCache = new Map<string, ExtractedArticle>();
-const LS_PREFIX = 'moe-art-cache:';
+const LS_PREFIX = 'moe-art-cache-v2:';
 
 function readLocalCache(url: string): ExtractedArticle | null {
   try {
