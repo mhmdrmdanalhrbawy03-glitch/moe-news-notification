@@ -1,4 +1,15 @@
-export const BOOTSTRAP_ADMIN_EMAIL = 'moajjj34@gmail.com';
+export const BOOTSTRAP_ADMIN_EMAILS = [
+  'moajjj34@gmail.com',
+  'mhmdrmdanalhrbawy03@gmail.com',
+] as const;
+
+export const BOOTSTRAP_ADMIN_EMAIL = BOOTSTRAP_ADMIN_EMAILS[0];
+
+export function isBootstrapAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const lower = email.toLowerCase();
+  return BOOTSTRAP_ADMIN_EMAILS.some((e) => e.toLowerCase() === lower);
+}
 
 export const NEWS_CATEGORIES = [
   'امتحانات',

@@ -33,7 +33,10 @@ service cloud.firestore {
     }
 
     function isBootstrapAdmin() {
-      return isVerified() && request.auth.token.email.lower() == 'moajjj34@gmail.com';
+      return isVerified() && request.auth.token.email.lower() in [
+        'moajjj34@gmail.com',
+        'mhmdrmdanalhrbawy03@gmail.com'
+      ];
     }
 
     function isAdmin() {
@@ -48,7 +51,10 @@ service cloud.firestore {
 
     function isValidOptionalUrl(val, maxLen) {
       return val is string && val.size() <= maxLen && (
-        val.size() == 0 || val.matches('^https?://.+') || val.matches('^/src/assets/images/.+')
+        val.size() == 0 ||
+        val.matches('^https?://.+') ||
+        val.matches('^/images/.+') ||
+        val.matches('^/src/assets/images/.+')
       );
     }
 

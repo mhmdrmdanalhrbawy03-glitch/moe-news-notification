@@ -13,7 +13,7 @@ import {
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db, ensureAuthPersistence, googleProvider } from '../lib/firebase';
 import { logInteractionEvent } from '../services/analyticsService';
-import { BOOTSTRAP_ADMIN_EMAIL, SCHEMA_LIMITS } from '../types';
+import { isBootstrapAdminEmail, SCHEMA_LIMITS } from '../types';
 
 const LOCAL_PROFILE_KEY = 'moe-news-reader-profile';
 
@@ -204,7 +204,7 @@ async function syncUserProfile(
 
 async function checkIsAdmin(currentUser: User): Promise<boolean> {
   if (!currentUser.emailVerified) return false;
-  if (currentUser.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()) return true;
+  if (isBootstrapAdminEmail(currentUser.email)) return true;
   try {
     const snap = await getDoc(doc(db, 'admins', currentUser.uid));
     return snap.exists();

@@ -8,6 +8,7 @@ import {
   findArticleById,
   injectOpenGraphTags,
   isAllowedArticleUrl,
+  isAllowedOgImageUrl,
   resolveAbsoluteImage,
 } from './lib/newsCore.ts';
 
@@ -65,6 +66,43 @@ async function startServer() {
     }
     const extracted = await extractFullArticle(rawUrl);
     res.json(extracted);
+  });
+
+  app.get('/api/og-image', async (req, res) => {
+    const targetUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    if (!targetUrl || !isAllowedOgImageUrl(targetUrl)) {
+      res.status(400).send('Invalid image URL');
+      return;
+    }
+    try {
+      const host = new URL(targetUrl).hostname.toLowerCase();
+      const referer = host.includes('dostor.org')
+        ? 'https://www.dostor.org/'
+        : host.includes('gemini.media') || host.includes('masrawy.com')
+        ? 'https://www.masrawy.com/'
+        : '';
+      const upstream = await fetch(targetUrl, {
+        redirect: 'follow',
+        signal: AbortSignal.timeout(6000),
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+          Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+          ...(referer ? { Referer: referer } : {}),
+        },
+      });
+      const contentType = upstream.headers.get('content-type') || '';
+      if (!upstream.ok || !contentType.startsWith('image/')) {
+        res.redirect(302, '/images/egypt_ministry_editorial_1798095424579.jpg');
+        return;
+      }
+      const buffer = Buffer.from(await upstream.arrayBuffer());
+      res.setHeader('Content-Type', contentType.split(';')[0]);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.status(200).send(buffer);
+    } catch {
+      res.redirect(302, '/images/egypt_ministry_editorial_1798095424579.jpg');
+    }
   });
 
   if (process.env.NODE_ENV === 'production') {
