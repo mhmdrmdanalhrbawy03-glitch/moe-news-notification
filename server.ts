@@ -4,7 +4,6 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createServer as createViteServer } from 'vite';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -799,6 +798,12 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
+  // Prevent stale browser/CDN caching for live news, article extraction, and shared HTML
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    next();
+  });
+
   app.get('/api/live-news', async (req, res) => {
     const force = req.query.refresh === '1';
     const result = await fetchLiveNews(force);
@@ -835,6 +840,7 @@ async function startServer() {
     const distIndexPath = path.join(distDir, 'index.html');
 
     const serveArticleHtml = async (req: express.Request, res: express.Response, articleId: string) => {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       try {
         const baseHtml = fs.readFileSync(distIndexPath, 'utf-8');
         const article = await findArticleById(articleId);
@@ -866,14 +872,26 @@ async function startServer() {
         void serveArticleHtml(req, res, qId);
         return;
       }
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       next();
     });
 
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        index: 'index.html',
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+          }
+        },
+      }),
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.sendFile(distIndexPath);
     });
   } else {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
