@@ -3,6 +3,7 @@ import { Check, Copy, Link2, Share2, X } from 'lucide-react';
 import { buildArticleShareUrl } from '../lib/shareUtils';
 import { recordArticleShare } from '../services/analyticsService';
 import { NewsImage } from './NewsImage';
+import { ShareCardGenerator } from './ShareCardGenerator';
 
 interface ShareButtonsProps {
   title: string;
@@ -215,6 +216,13 @@ export function ShareButtons({
               <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
                 الصق الرابط في أي مكان (رسائل، جروبات، أو أي تطبيق) وسيظهر تلقائياً بعنوان الخبر وصورته ويفتح مباشرة داخل الموقع.
               </p>
+
+              <ShareCardGenerator
+                title={title}
+                category={category || 'أخبار مصر'}
+                source={source || 'بوابة الأخبار'}
+                image={image}
+              />
 
               <div className="grid grid-cols-3 gap-2 pt-1">
                 <a

@@ -2,6 +2,7 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { getMarketPulse } from './lib/marketPulse.ts';
 import {
   extractFullArticle,
   fetchLiveNews,
@@ -66,6 +67,12 @@ async function startServer() {
     }
     const extracted = await extractFullArticle(rawUrl);
     res.json(extracted);
+  });
+
+  app.get('/api/market-pulse', async (req, res) => {
+    const city = typeof req.query.city === 'string' ? req.query.city.trim().toLowerCase() : 'cairo';
+    const payload = await getMarketPulse(city);
+    res.json(payload);
   });
 
   app.get('/api/og-image', async (req, res) => {

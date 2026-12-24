@@ -6,6 +6,7 @@ import {
   History,
   Newspaper,
   Plus,
+  Radio,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -25,6 +26,10 @@ import { NewsCard } from '../news/NewsCard';
 import { NewsImage } from '../NewsImage';
 import { AcademicMilestonesBar } from './AcademicMilestonesBar';
 import { DailyBriefingModal } from './DailyBriefingModal';
+import { LiveMarketStrip } from './LiveMarketStrip';
+import { LiveTimelineModal } from './LiveTimelineModal';
+import { KeywordWatchlistWidget, TrendingClustersWidget } from './NewsroomSidebarWidgets';
+import { NewsStoriesStrip } from './NewsStoriesStrip';
 
 const FAV_CATS_KEY = 'moe-news-fav-categories';
 
@@ -85,6 +90,7 @@ export function HomePage({
     }),
   );
   const [briefingOpen, setBriefingOpen] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(false);
   const [favCats, setFavCats] = useState<string[]>(() => readFavCategories());
   const [showFavPicker, setShowFavPicker] = useState(false);
 
@@ -204,6 +210,15 @@ export function HomePage({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() => setTimelineOpen(true)}
+              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg bg-accent text-white text-xs font-bold hover:bg-accent-dark transition-colors cursor-pointer"
+            >
+              <Radio className="w-3.5 h-3.5 animate-pulse" />
+              <span>دقيقة بدقيقة</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setBriefingOpen(true)}
               className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg bg-navy text-white text-xs font-bold hover:bg-accent transition-colors cursor-pointer"
             >
@@ -321,6 +336,17 @@ export function HomePage({
           ))}
         </div>
       </section>
+
+      {/* Live Egypt Weather, Currencies & Gold Bar */}
+      <LiveMarketStrip />
+
+      {/* News Stories Bubble Strip + Immersive Viewer */}
+      <NewsStoriesStrip
+        articles={visibleArticles}
+        bookmarkedIdSet={bookmarkedIdSet}
+        onOpenArticle={onOpenArticle}
+        onToggleBookmark={onToggleBookmark}
+      />
 
       {/* Flagship Front-Page Hero: Carousel + Latest Rail */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
@@ -686,6 +712,18 @@ export function HomePage({
             )}
           </div>
 
+          {/* Custom Keyword Watchlist Radar */}
+          <KeywordWatchlistWidget
+            articles={visibleArticles}
+            onSearchKeyword={(kw) => onNavigate('explore', 'all', kw)}
+          />
+
+          {/* Real Multi-Source Trending Clusters */}
+          <TrendingClustersWidget
+            articles={visibleArticles}
+            onSearchTopic={(topic) => onNavigate('explore', 'all', topic)}
+          />
+
           {/* Trending Topics */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3 shadow-sm">
             <h3 className="font-display text-sm font-extrabold text-navy dark:text-white border-b border-slate-100 dark:border-slate-800 pb-3">
@@ -734,6 +772,13 @@ export function HomePage({
         open={briefingOpen}
         articles={visibleArticles}
         onClose={() => setBriefingOpen(false)}
+        onSelectArticle={onOpenArticle}
+      />
+
+      <LiveTimelineModal
+        open={timelineOpen}
+        articles={visibleArticles}
+        onClose={() => setTimelineOpen(false)}
         onSelectArticle={onOpenArticle}
       />
     </div>
