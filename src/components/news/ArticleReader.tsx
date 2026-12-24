@@ -557,7 +557,7 @@ export function ArticleReader({
                         : null;
                     return (
                       <React.Fragment key={idx}>
-                        <p className={idx === 0 ? 'editorial-dropcap font-medium' : ''}>{p}</p>
+                        <p className={idx === 0 ? 'editorial-lead font-semibold text-navy dark:text-white' : ''}>{p}</p>
                         {inlineImg && (
                           <figure className="my-6 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800">
                             <img

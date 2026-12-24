@@ -1,0 +1,20 @@
+{
+  "rewrites": [
+    { "source": "/news/:id", "destination": "/api/og?id=:id" },
+    { "source": "/((?!api/|assets/|src/).*)", "destination": "/index.html" }
+  ],
+  "headers": [
+    {
+      "source": "/index.html",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate" }
+      ]
+    }
+  ]
+}
