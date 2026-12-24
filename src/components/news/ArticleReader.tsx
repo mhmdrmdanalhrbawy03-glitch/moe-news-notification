@@ -1,9 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
+  BookOpenCheck,
+  Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
+  Copy,
   FileText,
+  Flame,
+  Lightbulb,
   MessageSquare,
   Pause,
   Play,
@@ -11,6 +18,7 @@ import {
   Send,
   Sparkles,
   Square,
+  ThumbsUp,
   Trash2,
   Type,
   Volume2,
@@ -19,6 +27,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext';
 import { estimateReadingMinutes, getCategoryColor } from '../../lib/categoryMeta';
 import { formatRelativeArabic, formatTimestampArabic } from '../../lib/newsUtils';
+import { buildArticleShareUrl } from '../../lib/shareUtils';
 import { adjustCommentCounter } from '../../services/analyticsService';
 import { fetchFullArticle } from '../../services/articleService';
 import {
@@ -40,6 +49,19 @@ interface ArticleReaderProps {
 }
 
 const FONT_SCALE_KEY = 'moe-news-font-scale';
+const REACTIONS_KEY = 'moe-news-article-reactions';
+
+type ReactionKind = 'useful' | 'important' | 'inspiring';
+
+function readReactionsMap(): Record<string, ReactionKind> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(REACTIONS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, ReactionKind>) : {};
+  } catch {
+    return {};
+  }
+}
 
 const FONT_SCALES = [
   { id: 'sm', label: 'A-', cls: 'text-[15px] leading-[1.95]' },
@@ -73,6 +95,9 @@ export function ArticleReader({
 
   const [fontScale, setFontScale] = useState<FontScaleId>(() => readInitialFontScale());
   const [scrollProgress, setScrollProgress] = useState(0);
+  const [focusMode, setFocusMode] = useState(false);
+  const [copiedBody, setCopiedBody] = useState(false);
+  const [reactionsMap, setReactionsMap] = useState<Record<string, ReactionKind>>(() => readReactionsMap());
 
   useEffect(() => {
     try {
@@ -102,6 +127,7 @@ export function ArticleReader({
   // Reset scroll & stop speech when switching articles or closing
   useEffect(() => {
     setScrollProgress(0);
+    setCopiedBody(false);
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = 0;
     }
@@ -160,15 +186,34 @@ export function ArticleReader({
     };
   }, [article, isAdmin]);
 
-  // ESC to close
+  const currentIdx = useMemo(() => {
+    if (!article) return -1;
+    return allArticles.findIndex((a) => a.id === article.id);
+  }, [article, allArticles]);
+
+  const prevArticle = currentIdx > 0 ? allArticles[currentIdx - 1] : null;
+  const nextArticle =
+    currentIdx >= 0 && currentIdx < allArticles.length - 1 ? allArticles[currentIdx + 1] : null;
+
+  // ESC to close & Arrow keys for previous/next article (RTL: Right=Prev, Left=Next)
   useEffect(() => {
     if (!article) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'ArrowRight' && prevArticle) {
+        onSelectRelated(prevArticle);
+      } else if (e.key === 'ArrowLeft' && nextArticle) {
+        onSelectRelated(nextArticle);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [article, onClose]);
+  }, [article, prevArticle, nextArticle, onSelectRelated, onClose]);
 
   const relatedStories = useMemo(() => {
     if (!article) return [];
@@ -394,6 +439,20 @@ export function ArticleReader({
 
               <button
                 type="button"
+                onClick={() => setFocusMode((f) => !f)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+                  focusMode
+                    ? 'bg-gold text-navy border-gold'
+                    : 'bg-navy-light border-white/15 text-slate-200 hover:text-white'
+                }`}
+                title="وضع القراءة الهادئة"
+              >
+                <BookOpenCheck className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">تركيز</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => window.print()}
                 className="p-2 rounded-lg bg-navy-light border border-white/15 text-slate-200 hover:text-white cursor-pointer hidden sm:inline-flex"
                 title="طباعة المقال"
@@ -413,6 +472,7 @@ export function ArticleReader({
           </div>
 
           {/* Editorial Cover Image */}
+          {!focusMode && (
           <div className="aspect-[16/9] max-h-[440px] w-full bg-navy relative overflow-hidden">
             <NewsImage
               src={heroImg}
@@ -440,6 +500,7 @@ export function ArticleReader({
               </span>
             </div>
           </div>
+          )}
 
           {/* Article Container */}
           <div className="px-5 sm:px-10 md:px-12 py-7 sm:py-9 space-y-7">
@@ -519,6 +580,45 @@ export function ArticleReader({
                   >
                     <Bookmark className={`w-3.5 h-3.5 ${isBookmarked ? 'fill-current' : ''}`} />
                     <span>{isBookmarked ? 'محفوظ' : 'حفظ الخبر'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const text = [
+                        article.title,
+                        `(${article.source} · ${article.category})`,
+                        '',
+                        ...paragraphs,
+                        '',
+                        `اقرأ الخبر داخل بوابة أخبار التعليم:\n${buildArticleShareUrl(article.id)}`,
+                      ].join('\n');
+                      try {
+                        await navigator.clipboard.writeText(text);
+                        setCopiedBody(true);
+                        setTimeout(() => setCopiedBody(false), 2200);
+                      } catch {
+                        try {
+                          const ta = document.createElement('textarea');
+                          ta.value = text;
+                          ta.style.position = 'fixed';
+                          ta.style.opacity = '0';
+                          document.body.appendChild(ta);
+                          ta.select();
+                          document.execCommand('copy');
+                          document.body.removeChild(ta);
+                          setCopiedBody(true);
+                          setTimeout(() => setCopiedBody(false), 2200);
+                        } catch {
+                          setCopiedBody(false);
+                        }
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-navy dark:text-slate-100 hover:border-navy dark:hover:border-gold cursor-pointer transition-colors"
+                    title="نسخ نص المقال كاملاً للمشاركة في الجروبات"
+                  >
+                    {copiedBody ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedBody ? 'تم نسخ النص' : 'نسخ النص'}</span>
                   </button>
 
                   <span className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-900">
@@ -633,8 +733,90 @@ export function ArticleReader({
               )}
             </div>
 
+            {/* Reader Quick Reactions + Previous/Next Article Navigation */}
+            <section className="max-w-[70ch] mx-auto pt-4 space-y-5 no-print">
+              <div className="flex flex-wrap items-center justify-between gap-3 py-3.5 px-4 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <span className="text-xs font-extrabold text-navy dark:text-slate-200">ما رأيك في هذا الخبر؟</span>
+                <div className="flex items-center gap-2">
+                  {([
+                    { id: 'useful' as ReactionKind, label: 'مفيد', icon: ThumbsUp },
+                    { id: 'important' as ReactionKind, label: 'خبر مهم', icon: Flame },
+                    { id: 'inspiring' as ReactionKind, label: 'توضيح رائع', icon: Lightbulb },
+                  ]).map((r) => {
+                    const Icon = r.icon;
+                    const active = reactionsMap[article.id] === r.id;
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => {
+                          setReactionsMap((prev) => {
+                            const next = { ...prev };
+                            if (next[article.id] === r.id) delete next[article.id];
+                            else next[article.id] = r.id;
+                            try {
+                              localStorage.setItem(REACTIONS_KEY, JSON.stringify(next));
+                            } catch {
+                              // Ignore storage error
+                            }
+                            return next;
+                          });
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-accent text-white border-accent'
+                            : 'bg-white dark:bg-slate-800 text-navy dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-accent'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span>{r.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {(prevArticle || nextArticle) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {prevArticle ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectRelated(prevArticle)}
+                      className="text-right p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-accent cursor-pointer transition-colors group space-y-1"
+                    >
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                        <ChevronRight className="w-3.5 h-3.5 text-accent" />
+                        الخبر السابق
+                      </span>
+                      <p className="text-xs sm:text-sm font-bold text-navy dark:text-white group-hover:text-accent line-clamp-2 leading-snug">
+                        {prevArticle.title}
+                      </p>
+                    </button>
+                  ) : (
+                    <div />
+                  )}
+
+                  {nextArticle && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectRelated(nextArticle)}
+                      className="text-left p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-accent cursor-pointer transition-colors group space-y-1"
+                    >
+                      <span className="inline-flex items-center justify-end gap-1 text-[11px] font-bold text-slate-500 dark:text-slate-400 w-full">
+                        الخبر التالي
+                        <ChevronLeft className="w-3.5 h-3.5 text-accent" />
+                      </span>
+                      <p className="text-xs sm:text-sm font-bold text-navy dark:text-white group-hover:text-accent line-clamp-2 leading-snug text-right">
+                        {nextArticle.title}
+                      </p>
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+
             {/* Related Stories */}
-            {relatedStories.length > 0 && (
+            {!focusMode && relatedStories.length > 0 && (
               <section className="pt-7 border-t-2 border-navy dark:border-slate-700 space-y-4 no-print">
                 <h3 className="font-display text-base font-extrabold text-navy dark:text-white flex items-center gap-2">
                   <span className="w-1.5 h-5 bg-accent rounded-sm inline-block" />

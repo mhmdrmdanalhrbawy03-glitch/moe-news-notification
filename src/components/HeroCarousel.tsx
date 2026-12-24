@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pin } from 'lucide-react';
 import { formatRelativeArabic } from '../lib/newsUtils';
 import { NewsArticle } from '../types';
@@ -12,15 +12,17 @@ interface HeroCarouselProps {
 
 export function HeroCarousel({ slides, pinnedSet, onSelectArticle }: HeroCarouselProps) {
   const [index, setIndex] = useState(0);
+  const [hovered, setHovered] = useState(false);
+  const touchStartX = useRef<number | null>(null);
   const count = slides.length;
 
   useEffect(() => {
-    if (count <= 1) return;
+    if (count <= 1 || hovered) return;
     const timer = setInterval(() => {
       setIndex((prev) => (prev + 1) % count);
     }, 6500);
     return () => clearInterval(timer);
-  }, [count]);
+  }, [count, hovered]);
 
   useEffect(() => {
     if (index >= count && count > 0) setIndex(0);
@@ -30,8 +32,32 @@ export function HeroCarousel({ slides, pinnedSet, onSelectArticle }: HeroCarouse
   const active = slides[index] || slides[0];
   const isPinned = Boolean(active.isPinned) || pinnedSet.has(active.id);
 
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartX.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartX.current === null || count <= 1) return;
+    const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+    const delta = endX - touchStartX.current;
+    touchStartX.current = null;
+    if (Math.abs(delta) < 42) return;
+    // RTL-natural swipe: swipe right moves next, swipe left moves previous
+    if (delta > 0) {
+      setIndex((prev) => (prev + 1) % count);
+    } else {
+      setIndex((prev) => (prev - 1 + count) % count);
+    }
+  };
+
   return (
-    <div className="relative rounded-xl overflow-hidden bg-navy aspect-[16/10] sm:aspect-[16/9] lg:h-full lg:min-h-[410px] group border border-slate-200 dark:border-slate-800 shadow-sm">
+    <div
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      className="relative rounded-xl overflow-hidden bg-navy aspect-[16/10] sm:aspect-[16/9] lg:h-full lg:min-h-[410px] group border border-slate-200 dark:border-slate-800 shadow-sm"
+    >
       <NewsImage
         src={active.image}
         alt={active.title}

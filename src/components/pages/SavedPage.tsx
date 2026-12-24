@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Bookmark, BookOpen, Search, Trash2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { formatRelativeArabic } from '../../lib/newsUtils';
+import { formatRelativeArabic, normalizeArabic } from '../../lib/newsUtils';
 import { BookmarkItem } from '../../types';
 import { NewsImage } from '../NewsImage';
 
@@ -22,13 +22,10 @@ export function SavedPage({
   const [q, setQ] = useState('');
 
   const filtered = useMemo(() => {
-    const term = q.trim().toLowerCase();
+    const term = normalizeArabic(q);
     if (!term) return bookmarks;
-    return bookmarks.filter(
-      (b) =>
-        b.title.toLowerCase().includes(term) ||
-        b.source.toLowerCase().includes(term) ||
-        b.category.toLowerCase().includes(term),
+    return bookmarks.filter((b) =>
+      normalizeArabic(`${b.title} ${b.source} ${b.category}`).includes(term),
     );
   }, [bookmarks, q]);
 

@@ -723,10 +723,13 @@ function escapeHtmlAttr(value: string): string {
 }
 
 export function resolveAbsoluteImage(image: string, origin: string): string {
-  if (!image) return `${origin}/src/assets/images/egypt_ministry_editorial_1798095424579.jpg`;
-  if (/^https?:\/\//i.test(image)) return image;
-  if (image.startsWith('/')) return `${origin}${image}`;
-  return `${origin}/${image}`;
+  if (!image) return `${origin}/images/egypt_ministry_editorial_1798095424579.jpg`;
+  const normalized = image.startsWith('/src/assets/images/')
+    ? image.replace('/src/assets/images/', '/images/')
+    : image;
+  if (/^https?:\/\//i.test(normalized)) return normalized;
+  if (normalized.startsWith('/')) return `${origin}${normalized}`;
+  return `${origin}/${normalized}`;
 }
 
 export function injectOpenGraphTags(

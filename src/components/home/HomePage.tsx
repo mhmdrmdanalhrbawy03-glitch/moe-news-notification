@@ -4,10 +4,12 @@ import {
   ChevronLeft,
   FileText,
   History,
+  Newspaper,
   Plus,
   RefreshCw,
   Search,
   ShieldCheck,
+  Star,
   Trash2,
 } from 'lucide-react';
 import { AppPage, getCategoryColor, QUICK_TOPICS } from '../../lib/categoryMeta';
@@ -22,6 +24,21 @@ import { HeroCarousel } from '../HeroCarousel';
 import { NewsCard } from '../news/NewsCard';
 import { NewsImage } from '../NewsImage';
 import { AcademicMilestonesBar } from './AcademicMilestonesBar';
+import { DailyBriefingModal } from './DailyBriefingModal';
+
+const FAV_CATS_KEY = 'moe-news-fav-categories';
+
+function readFavCategories(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(FAV_CATS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 interface HomePageProps {
   visibleArticles: NewsArticle[];
@@ -67,6 +84,21 @@ export function HomePage({
       minute: '2-digit',
     }),
   );
+  const [briefingOpen, setBriefingOpen] = useState(false);
+  const [favCats, setFavCats] = useState<string[]>(() => readFavCategories());
+  const [showFavPicker, setShowFavPicker] = useState(false);
+
+  const toggleFavCat = (cat: string) => {
+    setFavCats((prev) => {
+      const next = prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat];
+      try {
+        localStorage.setItem(FAV_CATS_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -99,6 +131,12 @@ export function HomePage({
     () => visibleArticles.filter((a) => a.fullTextReady || a.isCustom).length,
     [visibleArticles],
   );
+
+  const personalizedArticles = useMemo(() => {
+    if (favCats.length === 0) return [];
+    const set = new Set(favCats);
+    return visibleArticles.filter((a) => set.has(a.category)).slice(0, 4);
+  }, [visibleArticles, favCats]);
 
   const sections = useMemo(() => {
     return NEWS_CATEGORIES.map((cat) => ({
@@ -147,14 +185,39 @@ export function HomePage({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setBriefingOpen(true)}
+              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg bg-navy text-white text-xs font-bold hover:bg-accent transition-colors cursor-pointer"
+            >
+              <Newspaper className="w-3.5 h-3.5 text-gold" />
+              <span>نشرة اليوم</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowFavPicker((s) => !s)}
+              className={`h-9 px-3 inline-flex items-center gap-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                favCats.length > 0 || showFavPicker
+                  ? 'bg-amber-50 dark:bg-amber-950/30 border-gold text-navy dark:text-gold'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-navy dark:text-slate-200 hover:border-gold'
+              }`}
+              title="اختيار أقسامك المفضلة"
+            >
+              <Star className={`w-3.5 h-3.5 ${favCats.length > 0 ? 'fill-gold text-gold' : ''}`} />
+              <span className="hidden sm:inline">
+                {favCats.length > 0 ? `أقسامي (${favCats.length})` : 'خصّص أخبارك'}
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={onOpenSearch}
               className="h-9 px-3.5 inline-flex items-center gap-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-navy dark:text-slate-200 hover:border-navy dark:hover:border-gold hover:text-accent transition-colors cursor-pointer"
             >
               <Search className="w-3.5 h-3.5" />
-              <span>بحث فوري</span>
+              <span className="hidden sm:inline">بحث فوري</span>
             </button>
 
             <button
@@ -180,6 +243,53 @@ export function HomePage({
             )}
           </div>
         </div>
+
+        {/* Inline Personalization Picker */}
+        {showFavPicker && (
+          <div className="rounded-xl bg-white dark:bg-slate-900 border border-gold/40 p-4 space-y-2.5 shadow-sm">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-extrabold text-navy dark:text-white inline-flex items-center gap-1.5">
+                <Star className="w-3.5 h-3.5 fill-gold text-gold" />
+                اختر الأقسام التي تهمك لتظهر لك في «مختارات لك» دائماً:
+              </p>
+              {favCats.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFavCats([]);
+                    try {
+                      localStorage.removeItem(FAV_CATS_KEY);
+                    } catch {
+                      // Ignore
+                    }
+                  }}
+                  className="text-[11px] font-bold text-accent hover:underline cursor-pointer"
+                >
+                  مسح الاختيارات
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {NEWS_CATEGORIES.map((cat) => {
+                const selected = favCats.includes(cat);
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => toggleFavCat(cat)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-accent text-white border-accent'
+                        : 'bg-slate-50 dark:bg-slate-800 text-navy dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-gold'
+                    }`}
+                  >
+                    {selected ? `✓ ${cat}` : `+ ${cat}`}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* One-click Category Jump Strip */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
@@ -251,6 +361,41 @@ export function HomePage({
 
       {/* Academic Calendar Milestones Countdown */}
       <AcademicMilestonesBar />
+
+      {/* Personalized «مختارات لك» Shelf */}
+      {personalizedArticles.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-display text-sm sm:text-base font-extrabold text-navy dark:text-white inline-flex items-center gap-2">
+              <Star className="w-4 h-4 fill-gold text-gold" />
+              <span>مختارات لك</span>
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                ({favCats.join(' · ')})
+              </span>
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowFavPicker(true)}
+              className="text-[11px] font-bold text-accent hover:underline cursor-pointer"
+            >
+              تعديل أقسامي
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {personalizedArticles.map((art) => (
+              <NewsCard
+                key={`fav-${art.id}`}
+                article={art}
+                saved={bookmarkedIdSet.has(art.id)}
+                variant="grid"
+                showCategory
+                onOpen={onOpenArticle}
+                onToggleBookmark={onToggleBookmark}
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Continue Reading Recent History Strip */}
       {readingHistory.length > 0 && (
@@ -568,6 +713,13 @@ export function HomePage({
           </div>
         </aside>
       </section>
+
+      <DailyBriefingModal
+        open={briefingOpen}
+        articles={visibleArticles}
+        onClose={() => setBriefingOpen(false)}
+        onSelectArticle={onOpenArticle}
+      />
     </div>
   );
 }

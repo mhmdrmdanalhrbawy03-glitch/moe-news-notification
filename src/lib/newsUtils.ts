@@ -1,14 +1,27 @@
 import { NewsArticle } from '../types';
 
 export const FALLBACK_IMAGES = {
-  ministry: '/src/assets/images/egypt_ministry_editorial_1798095424579.jpg',
-  exams: '/src/assets/images/egypt_exam_hall_1798095425569.jpg',
-  stem: '/src/assets/images/egypt_stem_lab_1798095425563.jpg',
+  ministry: '/images/egypt_ministry_editorial_1798095424579.jpg',
+  exams: '/images/egypt_exam_hall_1798095425569.jpg',
+  stem: '/images/egypt_stem_lab_1798095425563.jpg',
+  teachers: '/images/egypt_teachers_briefing_1798095434158.jpg',
 } as const;
+
+export function normalizeAssetPath(url?: string): string {
+  if (!url) return '';
+  const trimmed = url.trim();
+  if (trimmed.startsWith('/src/assets/images/')) {
+    return trimmed.replace('/src/assets/images/', '/images/');
+  }
+  return trimmed;
+}
 
 export function getFallbackImage(category: string): string {
   if (category === 'امتحانات' || category === 'البكالوريا والثانوية') {
     return FALLBACK_IMAGES.exams;
+  }
+  if (category === 'المعلمون والوظائف') {
+    return FALLBACK_IMAGES.teachers;
   }
   if (category === 'مدارس ومصروفات' || category === 'أنشطة وفعاليات') {
     return FALLBACK_IMAGES.stem;
@@ -66,7 +79,7 @@ export function timestampToIso(ts: unknown): string {
 export function isSafeHttpOrAssetUrl(url: string): boolean {
   const trimmed = url.trim();
   if (!trimmed) return true;
-  if (trimmed.startsWith('/src/assets/images/')) return true;
+  if (trimmed.startsWith('/images/') || trimmed.startsWith('/src/assets/images/')) return true;
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
@@ -80,6 +93,22 @@ export function makeSafeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${rand}`.replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
+/** Normalizes Arabic text for forgiving search matching (hamza, ta-marbuta, alif-maqsura, tashkeel). */
+export function normalizeArabic(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function buildArticleSearchText(article: NewsArticle): string {
-  return `${article.title} ${article.excerpt} ${article.source} ${article.category}`.toLowerCase();
+  return normalizeArabic(`${article.title} ${article.excerpt} ${article.source} ${article.category}`);
 }

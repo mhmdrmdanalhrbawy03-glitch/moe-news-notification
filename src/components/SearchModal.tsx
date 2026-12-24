@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, FileText, Search, X } from 'lucide-react';
 import { getCategoryColor, QUICK_TOPICS } from '../lib/categoryMeta';
-import { buildArticleSearchText, formatRelativeArabic } from '../lib/newsUtils';
+import { buildArticleSearchText, formatRelativeArabic, normalizeArabic } from '../lib/newsUtils';
 import { NewsArticle } from '../types';
 import { NewsImage } from './NewsImage';
 
@@ -38,7 +38,7 @@ export function SearchModal({
   }, [open, onClose]);
 
   const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = normalizeArabic(query);
     if (!q) return articles.slice(0, 6);
     return articles.filter((a) => buildArticleSearchText(a).includes(q)).slice(0, 10);
   }, [articles, query]);
@@ -64,6 +64,13 @@ export function SearchModal({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && query.trim()) {
+                e.preventDefault();
+                onSearchInArchive(query.trim());
+                onClose();
+              }
+            }}
             placeholder="ابحث في كل أخبار وقرارات وزارة التربية والتعليم..."
             className="flex-1 bg-transparent text-sm sm:text-base font-semibold text-navy dark:text-white placeholder:text-slate-400 focus:outline-none"
           />

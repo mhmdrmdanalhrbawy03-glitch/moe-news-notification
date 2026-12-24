@@ -1,0 +1,19 @@
+{
+  "name": "أخبار التعليم — وزارة التربية والتعليم",
+  "short_name": "أخبار التعليم",
+  "description": "بوابة أخبار وزارة التربية والتعليم المصرية — مقالات كاملة وإشعارات لحظية",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#071426",
+  "theme_color": "#071426",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

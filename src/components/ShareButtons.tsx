@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Copy, Link2, Share2, X } from 'lucide-react';
 import { buildArticleShareUrl } from '../lib/shareUtils';
 import { recordArticleShare } from '../services/analyticsService';
@@ -24,6 +24,19 @@ export function ShareButtons({
 }: ShareButtonsProps) {
   const [copied, setCopied] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+
+  useEffect(() => {
+    if (!previewOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        e.preventDefault();
+        setPreviewOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [previewOpen]);
 
   const shareUrl = buildArticleShareUrl(articleId);
   const encodedText = encodeURIComponent(`${title}\n${shareUrl}`);

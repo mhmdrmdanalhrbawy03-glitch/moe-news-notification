@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, X } from 'lucide-react';
+import { ArrowUp, WifiOff, X } from 'lucide-react';
 import { AuthModal } from './components/AuthModal';
 import { HomePage } from './components/home/HomePage';
 import { BreakingBar } from './components/layout/BreakingBar';
 import { Footer } from './components/layout/Footer';
+import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { Navbar } from './components/layout/Navbar';
 import { ArticleReader } from './components/news/ArticleReader';
 import { AdminSection, AdminWorkspace } from './components/pages/AdminWorkspace';
@@ -80,12 +81,23 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [readingHistory, setReadingHistory] = useState<HistoryEntry[]>(() => readReadingHistory());
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [isOffline, setIsOffline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false,
+  );
   const deepLinkHandledRef = useRef(false);
 
   useEffect(() => {
     const onScroll = () => setShowScrollTop(window.scrollY > 500);
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
   }, []);
 
   // Global Ctrl+K / Cmd+K shortcut for instant search
@@ -414,7 +426,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[#f4f6fa] dark:bg-[#08121f] text-slate-900 dark:text-slate-100 flex flex-col transition-colors">
+    <div className="min-h-screen bg-[#f4f6fa] dark:bg-[#08121f] text-slate-900 dark:text-slate-100 flex flex-col transition-colors pb-16 lg:pb-0">
       <Navbar
         portalTitle={settings.portalTitle}
         activePage={activePage}
@@ -429,6 +441,13 @@ export default function App() {
 
       {activePage !== 'admin' && (
         <BreakingBar headlines={breakingHeadlines} onHeadlineClick={handleBreakingClick} />
+      )}
+
+      {isOffline && (
+        <div className="bg-amber-600 text-white text-xs font-bold px-4 py-2 text-center flex items-center justify-center gap-2 no-print">
+          <WifiOff className="w-3.5 h-3.5 shrink-0" />
+          <span>أنت غير متصل بالإنترنت حالياً — يمكنك تصفح الأخبار والمقالات المحفوظة على جهازك.</span>
+        </div>
       )}
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
@@ -553,11 +572,21 @@ export default function App() {
 
       <AuthModal />
 
+      {!selectedArticle && (
+        <MobileBottomNav
+          activePage={activePage}
+          unreadNotifCount={unreadNotifCount}
+          bookmarkCount={bookmarks.length}
+          onNavigate={handleNavigate}
+          onOpenSearch={() => setSearchOpen(true)}
+        />
+      )}
+
       {showScrollTop && !selectedArticle && (
         <button
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          className="fixed bottom-5 right-5 z-40 w-11 h-11 rounded-full bg-navy hover:bg-accent text-white shadow-xl border border-white/15 flex items-center justify-center cursor-pointer transition-colors no-print"
+          className="fixed bottom-20 lg:bottom-5 right-4 lg:right-5 z-40 w-11 h-11 rounded-full bg-navy hover:bg-accent text-white shadow-xl border border-white/15 flex items-center justify-center cursor-pointer transition-colors no-print"
           aria-label="العودة للأعلى"
           title="العودة للأعلى"
         >
@@ -566,7 +595,7 @@ export default function App() {
       )}
 
       {toast && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs sm:text-sm font-bold shadow-2xl max-w-[90vw] truncate">
+        <div className="fixed bottom-20 lg:bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs sm:text-sm font-bold shadow-2xl max-w-[90vw] truncate">
           {toast}
         </div>
       )}

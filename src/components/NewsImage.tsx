@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getFallbackImage } from '../lib/newsUtils';
+import { getFallbackImage, normalizeAssetPath } from '../lib/newsUtils';
 
 interface NewsImageProps {
   src?: string;
@@ -10,11 +10,12 @@ interface NewsImageProps {
 
 export function NewsImage({ src, alt, category, className = '' }: NewsImageProps) {
   const fallback = getFallbackImage(category);
-  const [imgSrc, setImgSrc] = useState<string>(src && src.trim() ? src : fallback);
+  const normalized = normalizeAssetPath(src);
+  const [imgSrc, setImgSrc] = useState<string>(normalized || fallback);
 
   useEffect(() => {
-    setImgSrc(src && src.trim() ? src : fallback);
-  }, [src, fallback]);
+    setImgSrc(normalized || fallback);
+  }, [normalized, fallback]);
 
   return (
     <img
