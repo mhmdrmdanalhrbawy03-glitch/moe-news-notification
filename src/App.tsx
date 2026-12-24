@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, WifiOff, X } from 'lucide-react';
+import { ArrowUp, BellRing, WifiOff, X } from 'lucide-react';
 import { AuthModal } from './components/AuthModal';
 import { HomePage } from './components/home/HomePage';
+import { MarketPulseSnapshot } from './components/home/MarketShareModal';
 import { BreakingBar } from './components/layout/BreakingBar';
 import { Footer } from './components/layout/Footer';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
@@ -15,6 +16,20 @@ import { PublishNewsModal } from './components/PublishNewsModal';
 import { SearchModal } from './components/SearchModal';
 import { useAuth } from './contexts/AuthContext';
 import initialNewsData from './data/initialNews.json';
+import {
+  AlertPreferences,
+  AutoAlertItem,
+  clearAutoAlerts,
+  evaluateMarketPulseForAlerts,
+  evaluateNewArticlesForAlerts,
+  playAlertChime,
+  readAlertPrefs,
+  readAutoAlerts,
+  readFollowedKeywords,
+  saveAlertPrefs,
+  saveAutoAlerts,
+  sendDeviceNotification,
+} from './lib/autoAlertEngine';
 import { AppPage } from './lib/categoryMeta';
 import { timestampToIso } from './lib/newsUtils';
 import {
@@ -63,6 +78,12 @@ export default function App() {
   const [settings, setSettings] = useState<PortalSettings>(DEFAULT_PORTAL_SETTINGS);
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [autoAlerts, setAutoAlerts] = useState<AutoAlertItem[]>(() => readAutoAlerts());
+  const [alertPrefs, setAlertPrefs] = useState<AlertPreferences>(() => readAlertPrefs());
+  const alertPrefsRef = useRef<AlertPreferences>(alertPrefs);
+  alertPrefsRef.current = alertPrefs;
+  const [activeAlertBanner, setActiveAlertBanner] = useState<AutoAlertItem | null>(null);
+  const bannerTimerRef = useRef<number | null>(null);
   const [lastReadNotifAt, setLastReadNotifAt] = useState<number>(() => {
     if (typeof window === 'undefined') return 0;
     return Number(localStorage.getItem(READ_NOTIF_KEY) || 0);
@@ -128,6 +149,37 @@ export default function App() {
     setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 3200);
   }, []);
 
+  const pushAutoAlerts = useCallback(
+    (incoming: AutoAlertItem[], sourceArticles?: NewsArticle[]) => {
+      if (incoming.length === 0) return;
+      setAutoAlerts((prev) => {
+        const existingIds = new Set(prev.map((x) => x.id));
+        const unique = incoming.filter((x) => !existingIds.has(x.id));
+        if (unique.length === 0) return prev;
+        const merged = [...unique, ...prev].slice(0, 60);
+        saveAutoAlerts(merged);
+        return merged;
+      });
+
+      const newest = incoming[0];
+      if (alertPrefsRef.current.soundEnabled) playAlertChime();
+      setActiveAlertBanner(newest);
+      if (bannerTimerRef.current) window.clearTimeout(bannerTimerRef.current);
+      bannerTimerRef.current = window.setTimeout(() => setActiveAlertBanner(null), 6500);
+
+      sendDeviceNotification(newest.title, newest.body || 'إشعار تلقائي من بوابة الأخبار', () => {
+        if (newest.articleId && sourceArticles) {
+          const match = sourceArticles.find((a) => a.id === newest.articleId);
+          if (match) {
+            setSelectedArticle(match);
+            setArticleUrlInHistory(match.id);
+          }
+        }
+      });
+    },
+    [],
+  );
+
   const loadLiveFeed = useCallback(
     async (force = false, silent = false) => {
       if (force && !silent) setRefreshing(true);
@@ -136,9 +188,24 @@ export default function App() {
         if (resp.ok) {
           const json = await resp.json();
           if (Array.isArray(json.articles) && json.articles.length > 0) {
-            setRssArticles(json.articles as NewsArticle[]);
+            const incomingArticles = json.articles as NewsArticle[];
+            setRssArticles(incomingArticles);
             setLastSyncedAt(Date.now());
-            if (force && !silent) showToast('تم تحديث الأخبار بنجاح.');
+            const detected = evaluateNewArticlesForAlerts(
+              incomingArticles,
+              alertPrefsRef.current,
+              readFollowedKeywords(),
+            );
+            if (detected.length > 0) {
+              pushAutoAlerts(detected, incomingArticles);
+            }
+            if (force && !silent) {
+              showToast(
+                detected.length > 0
+                  ? `تم تحديث الأخبار (${detected.length} تنبيه جديد).`
+                  : 'تم تحديث الأخبار بنجاح.',
+              );
+            }
           }
         }
       } catch {
@@ -147,7 +214,17 @@ export default function App() {
         if (force && !silent) setRefreshing(false);
       }
     },
-    [showToast],
+    [pushAutoAlerts, showToast],
+  );
+
+  const handleMarketPulseUpdate = useCallback(
+    (snapshot: MarketPulseSnapshot) => {
+      const detected = evaluateMarketPulseForAlerts(snapshot, alertPrefsRef.current);
+      if (detected.length > 0) {
+        pushAutoAlerts(detected);
+      }
+    },
+    [pushAutoAlerts],
   );
 
   const loadFirestorePublic = useCallback(async () => {
@@ -181,13 +258,8 @@ export default function App() {
       for (const n of items) seenNotifIdsRef.current.add(n.id);
       if (newest) {
         showToast(`إشعار جديد: ${newest.title}`);
-        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-          try {
-            new Notification(newest.title, { body: newest.body || 'أخبار التعليم' });
-          } catch {
-            // iframe may restrict Notification constructor
-          }
-        }
+        if (alertPrefsRef.current.soundEnabled) playAlertChime();
+        sendDeviceNotification(newest.title, newest.body || 'بوابة الأخبار');
       }
     });
     return unsub;
@@ -238,9 +310,17 @@ export default function App() {
   const pinnedSet = useMemo(() => new Set(settings.pinnedIds), [settings.pinnedIds]);
   const bookmarkedIdSet = useMemo(() => new Set(bookmarks.map((b) => b.articleId)), [bookmarks]);
 
+  const combinedNotifications = useMemo(() => {
+    const merged = [...autoAlerts, ...notifications];
+    merged.sort(
+      (a, b) => new Date(timestampToIso(b.createdAt)).getTime() - new Date(timestampToIso(a.createdAt)).getTime(),
+    );
+    return merged;
+  }, [autoAlerts, notifications]);
+
   const unreadNotifCount = useMemo(
-    () => notifications.filter((n) => new Date(timestampToIso(n.createdAt)).getTime() > lastReadNotifAt).length,
-    [notifications, lastReadNotifAt],
+    () => combinedNotifications.filter((n) => new Date(timestampToIso(n.createdAt)).getTime() > lastReadNotifAt).length,
+    [combinedNotifications, lastReadNotifAt],
   );
 
   const handleMarkAllRead = useCallback(() => {
@@ -325,6 +405,72 @@ export default function App() {
     }
   }, [showToast]);
 
+  const handleUpdateAlertPrefs = useCallback((patch: Partial<AlertPreferences>) => {
+    setAlertPrefs((prev) => {
+      const next: AlertPreferences = { ...prev, ...patch };
+      saveAlertPrefs(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleFollowCategory = useCallback(
+    (category: string) => {
+      setAlertPrefs((prev) => {
+        const exists = prev.followedCategories.includes(category);
+        const followedCategories = exists
+          ? prev.followedCategories.filter((c) => c !== category)
+          : [...prev.followedCategories, category];
+        const next: AlertPreferences = { ...prev, followedCategories };
+        saveAlertPrefs(next);
+        showToast(
+          exists
+            ? `تم إلغاء متابعة إشعارات قسم «${category}».`
+            : `تم تفعيل إشعارات قسم «${category}» بنجاح.`,
+        );
+        return next;
+      });
+    },
+    [showToast],
+  );
+
+  const handleClearAutoAlerts = useCallback(() => {
+    clearAutoAlerts();
+    setAutoAlerts([]);
+    showToast('تم مسح التنبيهات التلقائية.');
+  }, [showToast]);
+
+  const handleDeleteCombinedNotification = useCallback(
+    (item: NotificationItem & { isAuto?: boolean }) => {
+      if (item.isAuto) {
+        setAutoAlerts((prev) => {
+          const next = prev.filter((x) => x.id !== item.id);
+          saveAutoAlerts(next);
+          return next;
+        });
+        return;
+      }
+      deleteNotification(item.id).catch(() => showToast('تعذر حذف الإشعار.'));
+    },
+    [showToast],
+  );
+
+  const handleTestAlert = useCallback(() => {
+    const sample: AutoAlertItem = {
+      id: `auto-test-${Date.now()}`,
+      isAuto: true,
+      reason: 'important',
+      category: 'أخبار مصر',
+      title: 'اختبار ناجح: نظام الإشعارات التلقائية يعمل الآن',
+      body: 'ستصلك تنبيهات الأخبار العاجلة والأقسام التي تتابعها وتغيّرات الأسعار تلقائياً.',
+      type: 'breaking',
+      articleId: '',
+      link: '',
+      authorId: 'auto-system',
+      createdAt: new Date().toISOString(),
+    };
+    pushAutoAlerts([sample]);
+  }, [pushAutoAlerts]);
+
   const handleToggleBookmark = useCallback(
     async (article: NewsArticle) => {
       if (!user) {
@@ -402,7 +548,7 @@ export default function App() {
   );
 
   const handleOpenNotification = useCallback(
-    (item: NotificationItem) => {
+    (item: NotificationItem & { reason?: AutoAlertItem['reason'] }) => {
       handleMarkAllRead();
       if (item.articleId) {
         const found = allCombinedArticles.find((a) => a.id === item.articleId);
@@ -410,6 +556,10 @@ export default function App() {
           handleOpenArticle(found);
           return;
         }
+      }
+      if (item.reason === 'market') {
+        handleNavigate('home');
+        return;
       }
       handleNavigate('explore', 'all', item.title.split(' ').slice(0, 3).join(' '));
     },
@@ -465,8 +615,9 @@ export default function App() {
             visibleArticles={visibleArticles}
             pinnedSet={pinnedSet}
             bookmarkedIdSet={bookmarkedIdSet}
-            notifications={notifications}
+            notifications={combinedNotifications}
             unreadNotifCount={unreadNotifCount}
+            followedCategories={alertPrefs.followedCategories}
             isAdmin={isAdmin}
             refreshing={refreshing}
             lastSyncedAt={lastSyncedAt}
@@ -480,6 +631,8 @@ export default function App() {
             onNavigate={handleNavigate}
             onOpenArticle={handleOpenArticle}
             onToggleBookmark={handleToggleBookmark}
+            onToggleFollowCategory={handleToggleFollowCategory}
+            onMarketPulseUpdate={handleMarketPulseUpdate}
             onOpenQuickPublish={() => setQuickPublishOpen(true)}
           />
         )}
@@ -488,12 +641,14 @@ export default function App() {
           <ExplorePage
             articles={visibleArticles}
             bookmarkedIdSet={bookmarkedIdSet}
+            followedCategories={alertPrefs.followedCategories}
             category={exploreCategory}
             query={exploreQuery}
             onCategoryChange={setExploreCategory}
             onQueryChange={setExploreQuery}
             onOpenArticle={handleOpenArticle}
             onToggleBookmark={handleToggleBookmark}
+            onToggleFollowCategory={handleToggleFollowCategory}
           />
         )}
 
@@ -508,14 +663,20 @@ export default function App() {
 
         {activePage === 'notifications' && (
           <NotificationsPage
-            notifications={notifications}
+            notifications={combinedNotifications}
             lastReadAt={lastReadNotifAt}
             isAdmin={isAdmin}
             browserAlertsEnabled={browserAlertsEnabled}
+            alertPrefs={alertPrefs}
+            followedKeywords={readFollowedKeywords()}
             onEnableBrowserAlerts={handleEnableBrowserAlerts}
+            onUpdateAlertPrefs={handleUpdateAlertPrefs}
+            onToggleFollowCategory={handleToggleFollowCategory}
+            onTestAlert={handleTestAlert}
             onMarkAllRead={handleMarkAllRead}
             onOpenNotification={handleOpenNotification}
-            onDeleteNotification={(id) => deleteNotification(id).catch(() => showToast('تعذر حذف الإشعار.'))}
+            onDeleteNotification={handleDeleteCombinedNotification}
+            onClearAutoAlerts={handleClearAutoAlerts}
             onOpenAdminNotifications={() => {
               setAdminInitialSection('notifications');
               setActivePage('admin');
@@ -592,6 +753,47 @@ export default function App() {
         >
           <ArrowUp className="w-5 h-5" />
         </button>
+      )}
+
+      {activeAlertBanner && (
+        <div className="fixed bottom-20 lg:bottom-5 left-4 z-50 w-[calc(100vw-2rem)] max-w-sm bg-navy text-white border border-gold/40 border-r-4 border-r-accent rounded-xl shadow-2xl p-4 space-y-2 no-print">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2 text-[11px] font-extrabold text-gold">
+              <BellRing className="w-3.5 h-3.5 animate-pulse" />
+              <span>
+                {activeAlertBanner.reason === 'market'
+                  ? 'تنبيه أسعار وطقس تلقائي'
+                  : activeAlertBanner.reason === 'category'
+                  ? `متابعة قسم ${activeAlertBanner.category || ''}`
+                  : activeAlertBanner.reason === 'keyword'
+                  ? 'تنبيه كلمة تتابعها'
+                  : 'إشعار عاجل ومهم'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveAlertBanner(null)}
+              className="text-slate-300 hover:text-white cursor-pointer"
+              aria-label="إغلاق التنبيه"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <p className="text-xs font-bold leading-snug line-clamp-2">{activeAlertBanner.title}</p>
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const target = activeAlertBanner;
+                setActiveAlertBanner(null);
+                handleOpenNotification(target);
+              }}
+              className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent-dark text-white text-[11px] font-extrabold cursor-pointer transition-colors"
+            >
+              {activeAlertBanner.articleId ? 'اقرأ الخبر' : 'عرض التفاصيل'}
+            </button>
+          </div>
+        </div>
       )}
 
       {toast && (

@@ -42,6 +42,13 @@ const BING_QUERIES: Array<{ query: string; categoryHint?: string }> = [
   { query: 'حالة الطقس اليوم في مصر درجات الحرارة', categoryHint: 'منوعات وطقس' },
   // Accidents & Judiciary
   { query: 'أخبار الحوادث والقضاء والنيابة مصر', categoryHint: 'حوادث وقضاء' },
+  // Official Decisions, Schools & Tech boosters
+  { query: 'قرارات مجلس الوزراء اليوم مصر بيان رسمي', categoryHint: 'قرارات وبيانات' },
+  { query: 'رئيس الجمهورية السيسي توجيهات قرار اليوم', categoryHint: 'قرارات وبيانات' },
+  { query: 'مصروفات المدارس الخاصة والدولية مصر 2026', categoryHint: 'مدارس ومصروفات' },
+  { query: 'تعطيل الدراسة بسبب الطقس مصر', categoryHint: 'مدارس ومصروفات' },
+  { query: 'أحدث الهواتف الذكية آيفون سامسونج ذكاء اصطناعي', categoryHint: 'تكنولوجيا' },
+  { query: 'مهرجان القاهرة الرياضة أنشطة وفعاليات وزارة التعليم', categoryHint: 'أنشطة وفعاليات' },
 ];
 
 // Direct publisher RSS feeds verified HTTP 200 live & fresh (Egyptian + International Arabic newsrooms)
@@ -95,8 +102,8 @@ const BLOCKED_CLOUDFLARE_DOMAINS = [
 ];
 
 const MAX_ARTICLE_AGE_DAYS = 14;
-const MAX_TOTAL_ARTICLES = 220;
-const MAX_PER_CATEGORY = 22;
+const MAX_TOTAL_ARTICLES = 260;
+const MAX_PER_CATEGORY = 26;
 
 interface RawRepoItem {
   title?: string;
@@ -119,7 +126,11 @@ export interface NormalizedArticle {
   pubDate: string;
   isCustom: boolean;
   fullTextReady: boolean;
+  isBreaking?: boolean;
 }
+
+const URGENT_HEADLINE_RE =
+  /^(?:عاجل|بيان عاجل|قرار عاجل)|(?:قرار رسمي|بيان رسمي|توجيهات رئاسية|البنك المركزي.*(?:الفائدة|قرار)|تعطيل الدراسة|إجازة رسمية|زلزال|طوارئ|نتيجة الثانوية العامة|نتيجة الشهادة الإعدادية|موعد امتحانات)/;
 
 export interface ExtractedArticlePayload {
   url: string;
@@ -192,21 +203,21 @@ function categorize(title: string, excerpt = '', hint?: string): string {
     if (re.test(title)) return name;
   }
 
-  // 3. Respect explicit RSS/query category hint when unambiguous
-  if (hint && ['رياضة', 'اقتصاد وأعمال', 'تكنولوجيا', 'فن وثقافة', 'صحة وعلوم', 'حوادث وقضاء', 'منوعات وطقس'].includes(hint)) {
+  // 3. Guard against misclassified Bing hints: check excerpt for strong topic signals before trusting hint
+  for (const [name, re] of CATS.slice(4, 11)) {
+    if (re.test(excerpt)) return name;
+  }
+
+  // 4. Respect explicit RSS/query category hint when unambiguous
+  if (hint && ['رياضة', 'اقتصاد وأعمال', 'تكنولوجيا', 'فن وثقافة', 'صحة وعلوم', 'حوادث وقضاء', 'منوعات وطقس', 'قرارات وبيانات', 'مدارس ومصروفات', 'أنشطة وفعاليات'].includes(hint)) {
     return hint;
   }
 
-  // 4. Route between Egypt vs World cleanly
+  // 5. Route between Egypt vs World cleanly
   if (WORLD_MENTION.test(title) && !EGYPT_MENTION.test(title)) return 'عالمي ودولي';
   if (EGYPT_MENTION.test(title)) return 'أخبار مصر';
   if (hint === 'عالمي ودولي') return 'عالمي ودولي';
   if (WORLD_MENTION.test(combined) && !EGYPT_MENTION.test(combined)) return 'عالمي ودولي';
-
-  // 5. Fallback check on excerpt for broad topics
-  for (const [name, re] of CATS.slice(4, 11)) {
-    if (re.test(excerpt)) return name;
-  }
 
   return hint || 'أخبار مصر';
 }
@@ -710,6 +721,7 @@ function normalizeList(rows: RawRepoItem[]): NormalizedArticle[] {
       pubDate,
       isCustom: false,
       fullTextReady: cachedExt ? cachedExt.fullAvailable : true,
+      isBreaking: URGENT_HEADLINE_RE.test(title),
     });
   }
 

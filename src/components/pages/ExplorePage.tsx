@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, FileText, Filter, LayoutGrid, List, Search, X } from 'lucide-react';
+import { Bell, BellRing, CalendarDays, FileText, Filter, LayoutGrid, List, Search, X } from 'lucide-react';
 import { CATEGORY_META, getCategoryColor } from '../../lib/categoryMeta';
 import { buildArticleSearchText, normalizeArabic } from '../../lib/newsUtils';
 import { NEWS_CATEGORIES, NewsArticle } from '../../types';
@@ -8,23 +8,27 @@ import { NewsCard } from '../news/NewsCard';
 interface ExplorePageProps {
   articles: NewsArticle[];
   bookmarkedIdSet: Set<string>;
+  followedCategories: string[];
   category: string;
   query: string;
   onCategoryChange: (cat: string) => void;
   onQueryChange: (q: string) => void;
   onOpenArticle: (article: NewsArticle) => void;
   onToggleBookmark: (article: NewsArticle) => void;
+  onToggleFollowCategory: (cat: string) => void;
 }
 
 export function ExplorePage({
   articles,
   bookmarkedIdSet,
+  followedCategories,
   category,
   query,
   onCategoryChange,
   onQueryChange,
   onOpenArticle,
   onToggleBookmark,
+  onToggleFollowCategory,
 }: ExplorePageProps) {
   const [sourceFilter, setSourceFilter] = useState<string>('all');
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | '2d' | '7d'>('all');
@@ -107,7 +111,7 @@ export function ExplorePage({
       {/* Deep Navy Editorial Masthead Banner */}
       <div className="bg-navy text-white rounded-xl p-6 sm:p-7 border-t-[3px] border-accent shadow-md flex flex-col md:flex-row md:items-center justify-between gap-5">
         <div className="space-y-1.5">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             {category !== 'all' && (
               <span
                 className="w-2.5 h-7 rounded-sm inline-block"
@@ -117,11 +121,34 @@ export function ExplorePage({
             <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
               {category === 'all' ? 'الأقسام والأرشيف الكامل' : category}
             </h1>
+            {category !== 'all' && (
+              <button
+                type="button"
+                onClick={() => onToggleFollowCategory(category)}
+                className={`h-8 px-3 rounded-lg text-xs font-extrabold inline-flex items-center gap-1.5 border cursor-pointer transition-colors ${
+                  followedCategories.includes(category)
+                    ? 'bg-accent text-white border-accent'
+                    : 'bg-white/10 text-white border-white/25 hover:bg-accent hover:border-accent'
+                }`}
+              >
+                {followedCategories.includes(category) ? (
+                  <>
+                    <BellRing className="w-3.5 h-3.5" />
+                    <span>تتابع هذا القسم</span>
+                  </>
+                ) : (
+                  <>
+                    <Bell className="w-3.5 h-3.5" />
+                    <span>تابع إشعارات القسم</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
           <p className="text-sm text-slate-300 max-w-xl">
             {categoryInfo
               ? categoryInfo.desc
-              : 'تصفح وابحث في جميع أخبار وقرارات وزارة التربية والتعليم المصرية مع دعم قراءة النص الكامل للمقالات.'}
+              : 'تصفح وابحث في جميع أخبار مصر والعالم ووزارة التربية والتعليم مع دعم قراءة النص الكامل والمتابعة التلقائية.'}
           </p>
         </div>
 

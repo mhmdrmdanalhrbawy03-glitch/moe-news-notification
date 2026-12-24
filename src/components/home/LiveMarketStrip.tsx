@@ -10,31 +10,20 @@ import {
   Droplets,
   MapPin,
   RefreshCw,
+  Share2,
   Sun,
   Wind,
 } from 'lucide-react';
+import {
+  MarketPulseSnapshot,
+  MarketShareModal,
+  MarketShareScope,
+} from './MarketShareModal';
 
-interface MarketPulseData {
-  updatedAt: string;
-  city: { id: string; nameAr: string };
-  weather: {
-    tempC: number;
-    feelsLikeC: number;
-    highC: number;
-    lowC: number;
-    humidity: number;
-    windKmh: number;
-    code: number;
-    labelAr: string;
-  } | null;
-  rates: Array<{ code: string; labelAr: string; egp: number }>;
-  gold: {
-    xauUsd: number;
-    egp24: number;
-    egp21: number;
-    egp18: number;
-    updatedAt: string;
-  } | null;
+type MarketPulseData = MarketPulseSnapshot;
+
+interface LiveMarketStripProps {
+  onPulseUpdate?: (data: MarketPulseSnapshot) => void;
 }
 
 const CITY_STORAGE_KEY = 'moe-news-weather-city';
@@ -56,21 +45,34 @@ function WeatherIcon({ code, className }: { code: number; className?: string }) 
   return <Cloud className={className} />;
 }
 
-export function LiveMarketStrip() {
+export function LiveMarketStrip({ onPulseUpdate }: LiveMarketStripProps = {}) {
   const [cityId, setCityId] = useState<string>(() => {
     if (typeof window === 'undefined') return 'cairo';
+    const qCity = new URLSearchParams(window.location.search).get('city')?.trim().toLowerCase();
+    if (qCity && CITY_OPTIONS.some((c) => c.id === qCity)) {
+      return qCity;
+    }
     return localStorage.getItem(CITY_STORAGE_KEY) || 'cairo';
   });
   const [data, setData] = useState<MarketPulseData | null>(null);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareScope, setShareScope] = useState<MarketShareScope>('all');
+
+  const openShare = (scope: MarketShareScope) => {
+    setShareScope(scope);
+    setShareOpen(true);
+  };
 
   const loadPulse = async (targetCity: string) => {
     setLoading(true);
     try {
       const resp = await fetch(`/api/market-pulse?city=${encodeURIComponent(targetCity)}`);
       if (resp.ok) {
-        setData((await resp.json()) as MarketPulseData);
+        const next = (await resp.json()) as MarketPulseData;
+        setData(next);
+        onPulseUpdate?.(next);
       }
     } catch {
       // Non-fatal; strip stays hidden if network unavailable
@@ -186,6 +188,16 @@ export function LiveMarketStrip() {
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            onClick={() => openShare('all')}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 text-[11px] font-bold hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
+            title="مشاركة الطقس والعملات والذهب"
+            aria-label="مشاركة الطقس والأسعار"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">مشاركة</span>
+          </button>
+          <button
+            type="button"
             onClick={() => void loadPulse(cityId)}
             disabled={loading}
             className="p-1.5 rounded-lg text-slate-500 hover:text-accent hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors disabled:opacity-50"
@@ -211,12 +223,23 @@ export function LiveMarketStrip() {
           {/* Weather Detail */}
           {data.weather && (
             <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="font-extrabold text-navy dark:text-white inline-flex items-center gap-1.5">
                   <WeatherIcon code={data.weather.code} className="w-4 h-4 text-sky-500" />
                   طقس {data.city.nameAr}
                 </span>
-                <span className="text-[11px] text-slate-500">{data.weather.labelAr}</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-slate-500">{data.weather.labelAr}</span>
+                  <button
+                    type="button"
+                    onClick={() => openShare('weather')}
+                    className="p-1 rounded-md text-slate-400 hover:text-accent hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+                    title="مشاركة حالة الطقس"
+                    aria-label="مشاركة حالة الطقس"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
               <div className="flex items-baseline gap-3 tabular-nums">
                 <span className="font-display text-2xl font-extrabold text-sky-600 dark:text-sky-400">
@@ -241,7 +264,18 @@ export function LiveMarketStrip() {
 
           {/* Exchange Rates Table */}
           <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2">
-            <p className="font-extrabold text-navy dark:text-white">أسعار العملات مقابل الجنيه المصري</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-extrabold text-navy dark:text-white">أسعار العملات مقابل الجنيه المصري</p>
+              <button
+                type="button"
+                onClick={() => openShare('rates')}
+                className="p-1 rounded-md text-slate-400 hover:text-accent hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors shrink-0"
+                title="مشاركة أسعار العملات"
+                aria-label="مشاركة أسعار العملات"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
             <ul className="space-y-1.5">
               {data.rates.map((r) => (
                 <li key={r.code} className="flex items-center justify-between tabular-nums">
@@ -259,11 +293,20 @@ export function LiveMarketStrip() {
           {/* Spot Gold Table */}
           {data.gold && (
             <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <p className="font-extrabold text-navy dark:text-white inline-flex items-center gap-1.5">
                   <Coins className="w-4 h-4 text-gold" />
                   الذهب العالمي (تقريبي بالجنيه)
                 </p>
+                <button
+                  type="button"
+                  onClick={() => openShare('gold')}
+                  className="p-1 rounded-md text-slate-400 hover:text-accent hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors shrink-0"
+                  title="مشاركة أسعار الذهب"
+                  aria-label="مشاركة أسعار الذهب"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                </button>
               </div>
               <ul className="space-y-1.5 tabular-nums">
                 <li className="flex items-center justify-between">
@@ -293,6 +336,13 @@ export function LiveMarketStrip() {
           )}
         </div>
       )}
+
+      <MarketShareModal
+        open={shareOpen}
+        data={data}
+        initialScope={shareScope}
+        onClose={() => setShareOpen(false)}
+      />
     </section>
   );
 }

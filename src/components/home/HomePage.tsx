@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
+  BellRing,
   ChevronLeft,
   FileText,
   History,
@@ -28,6 +29,7 @@ import { AcademicMilestonesBar } from './AcademicMilestonesBar';
 import { DailyBriefingModal } from './DailyBriefingModal';
 import { LiveMarketStrip } from './LiveMarketStrip';
 import { LiveTimelineModal } from './LiveTimelineModal';
+import { MarketPulseSnapshot } from './MarketShareModal';
 import { KeywordWatchlistWidget, TrendingClustersWidget } from './NewsroomSidebarWidgets';
 import { NewsStoriesStrip } from './NewsStoriesStrip';
 
@@ -51,6 +53,7 @@ interface HomePageProps {
   bookmarkedIdSet: Set<string>;
   notifications: NotificationItem[];
   unreadNotifCount: number;
+  followedCategories: string[];
   isAdmin: boolean;
   refreshing: boolean;
   lastSyncedAt?: number | null;
@@ -61,6 +64,8 @@ interface HomePageProps {
   onNavigate: (page: AppPage, category?: string, query?: string) => void;
   onOpenArticle: (article: NewsArticle) => void;
   onToggleBookmark: (article: NewsArticle) => void;
+  onToggleFollowCategory: (category: string) => void;
+  onMarketPulseUpdate?: (snapshot: MarketPulseSnapshot) => void;
   onOpenQuickPublish: () => void;
 }
 
@@ -70,6 +75,7 @@ export function HomePage({
   bookmarkedIdSet,
   notifications,
   unreadNotifCount,
+  followedCategories,
   isAdmin,
   refreshing,
   lastSyncedAt,
@@ -80,6 +86,8 @@ export function HomePage({
   onNavigate,
   onOpenArticle,
   onToggleBookmark,
+  onToggleFollowCategory,
+  onMarketPulseUpdate,
   onOpenQuickPublish,
 }: HomePageProps) {
   const [cairoTime, setCairoTime] = useState<string>(() =>
@@ -159,6 +167,8 @@ export function HomePage({
     const set = new Set(favCats);
     return visibleArticles.filter((a) => set.has(a.category)).slice(0, 4);
   }, [visibleArticles, favCats]);
+
+  const followedSet = useMemo(() => new Set(followedCategories), [followedCategories]);
 
   const sections = useMemo(() => {
     return NEWS_CATEGORIES.map((cat) => ({
@@ -338,7 +348,7 @@ export function HomePage({
       </section>
 
       {/* Live Egypt Weather, Currencies & Gold Bar */}
-      <LiveMarketStrip />
+      <LiveMarketStrip onPulseUpdate={onMarketPulseUpdate} />
 
       {/* News Stories Bubble Strip + Immersive Viewer */}
       <NewsStoriesStrip
@@ -545,14 +555,38 @@ export function HomePage({
                       ({sec.items.length})
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('explore', sec.name)}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-navy dark:text-slate-300 hover:text-accent cursor-pointer transition-colors"
-                  >
-                    <span>المزيد</span>
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onToggleFollowCategory(sec.name)}
+                      className={`h-7 px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 border transition-colors cursor-pointer ${
+                        followedSet.has(sec.name)
+                          ? 'bg-accent text-white border-accent'
+                          : 'bg-white dark:bg-slate-900 text-navy dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-accent hover:text-accent'
+                      }`}
+                      title={followedSet.has(sec.name) ? 'إلغاء متابعة إشعارات القسم' : 'متابعة إشعارات هذا القسم'}
+                    >
+                      {followedSet.has(sec.name) ? (
+                        <>
+                          <BellRing className="w-3 h-3" />
+                          <span>متابَع</span>
+                        </>
+                      ) : (
+                        <>
+                          <Bell className="w-3 h-3" />
+                          <span>متابعة</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('explore', sec.name)}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-navy dark:text-slate-300 hover:text-accent cursor-pointer transition-colors"
+                    >
+                      <span>المزيد</span>
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
 
                 {useMagazineSplit ? (
