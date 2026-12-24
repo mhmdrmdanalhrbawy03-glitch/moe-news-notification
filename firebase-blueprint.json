@@ -175,6 +175,22 @@
           "maxLength": 600,
           "description": "Profile avatar URL."
         },
+        "phone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 24,
+          "description": "Optional Egyptian phone number (PII)."
+        },
+        "authMethod": {
+          "type": "string",
+          "enum": ["google", "phone", "email", "quick"],
+          "description": "Sign-in method used by the reader."
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last recorded interaction timestamp."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
@@ -430,6 +446,27 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["articleId", "title", "category", "views", "shares", "updatedAt"]
+    },
+    "InteractionEvent": {
+      "title": "InteractionEvent",
+      "description": "Admin-readable log of real visitor and reader interactions.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["visit", "view", "share", "bookmark", "comment", "login"]
+        },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "userContact": { "type": "string", "minLength": 0, "maxLength": 180 },
+        "authMethod": { "type": "string", "enum": ["google", "phone", "email", "quick", "guest"] },
+        "articleId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "articleTitle": { "type": "string", "minLength": 0, "maxLength": 240 },
+        "detail": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "visitorId": { "type": "string", "minLength": 0, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "userId", "userName", "userContact", "authMethod", "articleId", "articleTitle", "detail", "visitorId", "createdAt"]
     }
   },
   "firestore": {
@@ -472,6 +509,10 @@
     "/article_stats/{articleId}": {
       "schema": { "$ref": "#/entities/ArticleStats" },
       "description": "Per-article views and shares leaderboard."
+    },
+    "/interactions/{eventId}": {
+      "schema": { "$ref": "#/entities/InteractionEvent" },
+      "description": "Admin-only interaction log capturing who visited, read, shared, commented, or logged in."
     }
   }
 }

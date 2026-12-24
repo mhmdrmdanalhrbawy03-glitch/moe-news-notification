@@ -640,6 +640,107 @@ async function fetchLiveNews(forceRefresh = false) {
   }
 }
 
+const FIRESTORE_PROJECT_ID = 'gen-lang-client-0544862477';
+const FIRESTORE_DATABASE_ID = 'ai-studio-32e8aae9-7702-4891-b7af-ac59d564e817';
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function getRequestOrigin(req: express.Request): string {
+  const protoHeader = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim();
+  const hostHeader = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() || req.get('host') || `localhost:${PORT}`;
+  const proto = protoHeader || req.protocol || 'https';
+  return `${proto}://${hostHeader}`;
+}
+
+function resolveAbsoluteImage(image: string, origin: string): string {
+  if (!image) return `${origin}/src/assets/images/egypt_ministry_editorial_1798095424579.jpg`;
+  if (/^https?:\/\//i.test(image)) return image;
+  if (image.startsWith('/')) return `${origin}${image}`;
+  return `${origin}/${image}`;
+}
+
+async function fetchPublishedFirestoreArticle(articleId: string): Promise<NormalizedArticle | null> {
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(articleId)) return null;
+  try {
+    const url = `https://firestore.googleapis.com/v1/projects/${FIRESTORE_PROJECT_ID}/databases/${FIRESTORE_DATABASE_ID}/documents/articles/${encodeURIComponent(articleId)}`;
+    const resp = await fetch(url, { signal: AbortSignal.timeout(4500) });
+    if (!resp.ok) return null;
+    const doc = (await resp.json()) as {
+      fields?: Record<string, { stringValue?: string; booleanValue?: boolean; timestampValue?: string }>;
+    };
+    const f = doc.fields;
+    if (!f || f.status?.stringValue !== 'published') return null;
+    return {
+      id: articleId,
+      title: f.title?.stringValue || 'أخبار التعليم',
+      source: f.source?.stringValue || 'بيان خاص — أخبار التعليم',
+      category: f.category?.stringValue || 'أخبار الوزارة',
+      link: f.link?.stringValue || '',
+      excerpt: f.excerpt?.stringValue || (f.body?.stringValue || '').slice(0, 260),
+      image: normalizeImage(f.image?.stringValue || '') || f.image?.stringValue || '',
+      pubDate: f.createdAt?.timestampValue || new Date().toISOString(),
+      isCustom: true,
+      fullTextReady: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function findArticleById(articleId: string): Promise<NormalizedArticle | null> {
+  if (!articleId) return null;
+  const result = await fetchLiveNews(false);
+  const fromLive = result.data.find((a) => a.id === articleId);
+  if (fromLive) return fromLive;
+  const fromFallback = readFallbackNews().find((a) => a.id === articleId);
+  if (fromFallback) return fromFallback;
+  return await fetchPublishedFirestoreArticle(articleId);
+}
+
+function injectOpenGraphTags(
+  templateHtml: string,
+  meta: { title: string; description: string; image: string; url: string; siteName: string },
+): string {
+  const safeTitle = escapeHtmlAttr(meta.title);
+  const safeDesc = escapeHtmlAttr(meta.description);
+  const safeImg = escapeHtmlAttr(meta.image);
+  const safeUrl = escapeHtmlAttr(meta.url);
+  const safeSite = escapeHtmlAttr(meta.siteName);
+
+  let html = templateHtml.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
+  const ogBlock = [
+    `<meta name="description" content="${safeDesc}" />`,
+    `<meta property="og:type" content="article" />`,
+    `<meta property="og:site_name" content="${safeSite}" />`,
+    `<meta property="og:title" content="${safeTitle}" />`,
+    `<meta property="og:description" content="${safeDesc}" />`,
+    `<meta property="og:image" content="${safeImg}" />`,
+    `<meta property="og:image:secure_url" content="${safeImg}" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="675" />`,
+    `<meta property="og:url" content="${safeUrl}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:title" content="${safeTitle}" />`,
+    `<meta name="twitter:description" content="${safeDesc}" />`,
+    `<meta name="twitter:image" content="${safeImg}" />`,
+  ].join('\n    ');
+
+  // Remove existing duplicate OG/description/twitter tags before injecting article-specific ones
+  html = html
+    .replace(/<meta\s+name="description"[^>]*>/gi, '')
+    .replace(/<meta\s+property="og:[^"]+"[^>]*>/gi, '')
+    .replace(/<meta\s+name="twitter:[^"]+"[^>]*>/gi, '');
+
+  return html.replace('</head>', `    ${ogBlock}\n  </head>`);
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
@@ -655,6 +756,16 @@ async function startServer() {
     });
   });
 
+  app.get('/api/article-by-id/:id', async (req, res) => {
+    const articleId = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+    const article = await findArticleById(articleId);
+    if (!article) {
+      res.status(404).json({ error: 'الخبر غير موجود' });
+      return;
+    }
+    res.json({ article });
+  });
+
   app.get('/api/article', async (req, res) => {
     const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
     if (!rawUrl || !isAllowedArticleUrl(rawUrl)) {
@@ -667,15 +778,91 @@ async function startServer() {
 
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(__dirname, 'dist');
+    const distIndexPath = path.join(distDir, 'index.html');
+
+    const serveArticleHtml = async (req: express.Request, res: express.Response, articleId: string) => {
+      try {
+        const baseHtml = fs.readFileSync(distIndexPath, 'utf-8');
+        const article = await findArticleById(articleId);
+        if (!article) {
+          res.type('html').send(baseHtml);
+          return;
+        }
+        const origin = getRequestOrigin(req);
+        const ogHtml = injectOpenGraphTags(baseHtml, {
+          title: `${article.title} | أخبار التعليم`,
+          description: article.excerpt || `اقرأ التفاصيل الكاملة داخل موقع أخبار التعليم — المصدر: ${article.source}`,
+          image: resolveAbsoluteImage(article.image, origin),
+          url: `${origin}/news/${encodeURIComponent(article.id)}`,
+          siteName: 'أخبار التعليم',
+        });
+        res.type('html').send(ogHtml);
+      } catch {
+        res.sendFile(distIndexPath);
+      }
+    };
+
+    app.get('/news/:id', (req, res) => {
+      void serveArticleHtml(req, res, String(req.params.id || '').trim());
+    });
+
+    app.get('/', (req, res, next) => {
+      const qId = typeof req.query.article === 'string' ? req.query.article.trim() : '';
+      if (qId) {
+        void serveArticleHtml(req, res, qId);
+        return;
+      }
+      next();
+    });
+
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+      res.sendFile(distIndexPath);
     });
   } else {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
+
+    const serveDevArticleHtml = async (req: express.Request, res: express.Response, articleId: string) => {
+      try {
+        const indexPath = path.resolve(__dirname, 'index.html');
+        const rawTemplate = fs.readFileSync(indexPath, 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
+        const article = await findArticleById(articleId);
+        if (!article) {
+          res.type('html').send(transformed);
+          return;
+        }
+        const origin = getRequestOrigin(req);
+        const ogHtml = injectOpenGraphTags(transformed, {
+          title: `${article.title} | أخبار التعليم`,
+          description: article.excerpt || `اقرأ التفاصيل الكاملة داخل موقع أخبار التعليم — المصدر: ${article.source}`,
+          image: resolveAbsoluteImage(article.image, origin),
+          url: `${origin}/news/${encodeURIComponent(article.id)}`,
+          siteName: 'أخبار التعليم',
+        });
+        res.type('html').send(ogHtml);
+      } catch (err) {
+        vite.ssrFixStacktrace(err as Error);
+        res.status(500).send('Internal Server Error');
+      }
+    };
+
+    app.get('/news/:id', (req, res) => {
+      void serveDevArticleHtml(req, res, String(req.params.id || '').trim());
+    });
+
+    app.get('/', (req, res, next) => {
+      const qId = typeof req.query.article === 'string' ? req.query.article.trim() : '';
+      if (qId) {
+        void serveDevArticleHtml(req, res, qId);
+        return;
+      }
+      next();
+    });
+
     app.use(vite.middlewares);
   }
 

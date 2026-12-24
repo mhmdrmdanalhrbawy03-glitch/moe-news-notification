@@ -41,6 +41,10 @@ import {
   ArticleStats,
   DailyAnalytics,
   fetchAnalyticsDashboardData,
+  fetchInteractionsForAdmin,
+  fetchUsersDirectoryForAdmin,
+  InteractionLogRow,
+  RegisteredUserRow,
 } from '../../services/analyticsService';
 import {
   addAdminMember,
@@ -67,9 +71,11 @@ import {
   SCHEMA_LIMITS,
 } from '../../types';
 import { NewsImage } from '../NewsImage';
+import { AdminAudiencePanel } from './AdminAudiencePanel';
 
 export type AdminSection =
   | 'overview'
+  | 'audience'
   | 'publish'
   | 'notifications'
   | 'curate'
@@ -151,6 +157,9 @@ export function AdminWorkspace({
   });
   const [dailyAnalytics, setDailyAnalytics] = useState<DailyAnalytics[]>([]);
   const [topArticles, setTopArticles] = useState<ArticleStats[]>([]);
+  const [registeredUsers, setRegisteredUsers] = useState<RegisteredUserRow[]>([]);
+  const [interactions, setInteractions] = useState<InteractionLogRow[]>([]);
+  const [audienceLoading, setAudienceLoading] = useState(false);
   const [busyCommentId, setBusyCommentId] = useState<string | null>(null);
 
   const loadAnalytics = useCallback(async () => {
@@ -162,6 +171,20 @@ export function AdminWorkspace({
       setTopArticles(data.topArticles);
     } finally {
       setAnalyticsLoading(false);
+    }
+  }, []);
+
+  const loadAudience = useCallback(async () => {
+    setAudienceLoading(true);
+    try {
+      const [uList, evList] = await Promise.all([
+        fetchUsersDirectoryForAdmin().catch(() => []),
+        fetchInteractionsForAdmin().catch(() => []),
+      ]);
+      setRegisteredUsers(uList);
+      setInteractions(evList);
+    } finally {
+      setAudienceLoading(false);
     }
   }, []);
 
@@ -183,7 +206,8 @@ export function AdminWorkspace({
     fetchAllCommentsForAdmin().then(setComments).catch(() => {});
     fetchAdmins().then(setAdmins).catch(() => {});
     void loadAnalytics();
-  }, [isAdmin, loadAnalytics]);
+    void loadAudience();
+  }, [isAdmin, loadAnalytics, loadAudience]);
 
   const categoryChartData = useMemo(() => {
     const counts = new Map<string, number>();
@@ -365,11 +389,12 @@ export function AdminWorkspace({
 
   const navItems: Array<{ id: AdminSection; label: string; icon: React.ElementType }> = [
     { id: 'overview', label: 'الإحصائيات والنظرة العامة', icon: LayoutDashboard },
+    { id: 'audience', label: 'المستخدمون والتفاعلات', icon: Users },
     { id: 'publish', label: 'نشر ومشاركة خبر', icon: Send },
     { id: 'notifications', label: 'إدارة الإشعارات', icon: Bell },
     { id: 'curate', label: 'تثبيت وإخفاء الأخبار', icon: Pin },
     { id: 'settings', label: 'شريط عاجل والهوية', icon: Settings },
-    { id: 'community', label: 'التعليقات والمشرفون', icon: Users },
+    { id: 'community', label: 'التعليقات والمشرفون', icon: MessageSquare },
   ];
 
   const curatedList = feedArticles.filter((a) => {
@@ -407,6 +432,9 @@ export function AdminWorkspace({
                   setFeedback(null);
                   if (item.id === 'community') {
                     fetchAllCommentsForAdmin().then(setComments).catch(() => {});
+                  }
+                  if (item.id === 'audience') {
+                    void loadAudience();
                   }
                 }}
                 className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-colors ${
@@ -455,6 +483,7 @@ export function AdminWorkspace({
                 disabled={analyticsLoading}
                 onClick={() => {
                   void loadAnalytics();
+                  void loadAudience();
                   fetchAllCommentsForAdmin().then(setComments).catch(() => {});
                 }}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-navy text-white text-xs font-bold hover:bg-navy-light cursor-pointer disabled:opacity-60 transition-colors"
@@ -464,14 +493,51 @@ export function AdminWorkspace({
               </button>
             </div>
 
-            {/* 5 Real KPI Cards */}
+            {/* 5 Real KPI Cards (reconciled with live Firestore collections so counters never drift low) */}
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3.5">
               {[
-                { label: 'إجمالي الزيارات', val: analyticsSummary.totalVisits, icon: Users, accent: 'text-navy dark:text-sky-400' },
-                { label: 'قراءات الأخبار', val: analyticsSummary.totalArticleViews, icon: Eye, accent: 'text-emerald-600 dark:text-emerald-400' },
-                { label: 'المشاركات', val: analyticsSummary.totalShares, icon: Share2, accent: 'text-accent' },
-                { label: 'المحفوظات', val: analyticsSummary.totalBookmarks, icon: Bookmark, accent: 'text-amber-600 dark:text-amber-400' },
-                { label: 'التعليقات', val: Math.max(analyticsSummary.totalComments, comments.length), icon: MessageSquare, accent: 'text-indigo-600 dark:text-indigo-400' },
+                {
+                  label: 'إجمالي الزيارات',
+                  val: Math.max(
+                    analyticsSummary.totalVisits,
+                    dailyAnalytics.reduce((acc, d) => acc + d.visits, 0),
+                    interactions.filter((i) => i.type === 'visit').length,
+                  ),
+                  icon: Users,
+                  accent: 'text-navy dark:text-sky-400',
+                },
+                {
+                  label: 'قراءات الأخبار',
+                  val: Math.max(
+                    analyticsSummary.totalArticleViews,
+                    dailyAnalytics.reduce((acc, d) => acc + d.views, 0),
+                    interactions.filter((i) => i.type === 'view').length,
+                  ),
+                  icon: Eye,
+                  accent: 'text-emerald-600 dark:text-emerald-400',
+                },
+                {
+                  label: 'المشاركات',
+                  val: Math.max(
+                    analyticsSummary.totalShares,
+                    dailyAnalytics.reduce((acc, d) => acc + d.shares, 0),
+                    interactions.filter((i) => i.type === 'share').length,
+                  ),
+                  icon: Share2,
+                  accent: 'text-accent',
+                },
+                {
+                  label: 'المستخدمون المسجلون',
+                  val: registeredUsers.length,
+                  icon: ShieldCheck,
+                  accent: 'text-amber-600 dark:text-amber-400',
+                },
+                {
+                  label: 'التعليقات',
+                  val: Math.max(analyticsSummary.totalComments, comments.length),
+                  icon: MessageSquare,
+                  accent: 'text-indigo-600 dark:text-indigo-400',
+                },
               ].map((stat) => {
                 const Icon = stat.icon;
                 return (
@@ -701,6 +767,16 @@ export function AdminWorkspace({
               </div>
             </div>
           </div>
+        )}
+
+        {/* Section 1B: Registered Users & Live Interactions Log */}
+        {section === 'audience' && (
+          <AdminAudiencePanel
+            users={registeredUsers}
+            interactions={interactions}
+            loading={audienceLoading}
+            onRefresh={() => void loadAudience()}
+          />
         )}
 
         {/* Section 2: Publish & Share News */}

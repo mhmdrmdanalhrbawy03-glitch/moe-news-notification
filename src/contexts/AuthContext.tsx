@@ -11,6 +11,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../lib/firebase';
+import { logInteractionEvent } from '../services/analyticsService';
 import { BOOTSTRAP_ADMIN_EMAIL, SCHEMA_LIMITS } from '../types';
 
 const LOCAL_PROFILE_KEY = 'moe-news-reader-profile';
@@ -19,6 +20,7 @@ export interface LocalProfileMeta {
   displayName: string;
   phone: string;
   email: string;
+  authMethod?: 'google' | 'phone' | 'email' | 'quick';
 }
 
 interface AuthContextValue {
@@ -124,8 +126,18 @@ async function syncUserProfile(
   const rawEmail = extra?.email ?? currentUser.email ?? cached?.email ?? '';
   const email = rawEmail.endsWith('@moe-news.app') ? '' : rawEmail.slice(0, SCHEMA_LIMITS.emailMax);
   const phone = (extra?.phone ?? cached?.phone ?? '').trim().slice(0, 24);
+  const detectedMethod: 'google' | 'phone' | 'email' | 'quick' =
+    extra?.authMethod ||
+    cached?.authMethod ||
+    (currentUser.isAnonymous
+      ? 'quick'
+      : rawEmail.endsWith('@moe-news.app')
+      ? 'phone'
+      : currentUser.providerData.some((p) => p.providerId === 'google.com')
+      ? 'google'
+      : 'email');
 
-  const meta: LocalProfileMeta = { displayName, phone, email };
+  const meta: LocalProfileMeta = { displayName, phone, email, authMethod: detectedMethod };
   saveLocalProfile(meta);
 
   try {
@@ -136,7 +148,9 @@ async function syncUserProfile(
         displayName,
         email,
         phone,
+        authMethod: detectedMethod,
         photoURL: (currentUser.photoURL || '').slice(0, SCHEMA_LIMITS.photoUrlMax),
+        lastSeenAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       },
       { merge: true },
@@ -200,8 +214,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const meta = await syncUserProfile(cred.user, {
         displayName: cred.user.displayName || 'قارئ',
         email: cred.user.email || '',
+        authMethod: 'google',
       });
       setProfileMeta(meta);
+      void logInteractionEvent({ type: 'login', detail: 'دخول بحساب Google' });
       setAuthModalOpen(false);
       return true;
     } catch (err) {
@@ -218,8 +234,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsSigningIn(true);
     try {
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-      const meta = await syncUserProfile(cred.user, { email: email.trim() });
+      const meta = await syncUserProfile(cred.user, { email: email.trim(), authMethod: 'email' });
       setProfileMeta(meta);
+      void logInteractionEvent({ type: 'login', detail: 'دخول بالبريد الإلكتروني' });
       setAuthModalOpen(false);
       return true;
     } catch (err) {
@@ -245,8 +262,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const meta = await syncUserProfile(cred.user, {
           displayName: cleanName,
           email: email.trim(),
+          authMethod: 'email',
         });
         setProfileMeta(meta);
+        void logInteractionEvent({ type: 'login', detail: 'تسجيل حساب جديد بالبريد' });
         setAuthModalOpen(false);
         return true;
       } catch (err) {
@@ -279,8 +298,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         displayName: cleanName,
         phone: digits,
         email: '',
+        authMethod: 'quick',
       });
       setProfileMeta(meta);
+      void logInteractionEvent({ type: 'login', detail: 'دخول سريع بالاسم والهاتف' });
       setAuthModalOpen(false);
       return true;
     } catch (err) {
@@ -323,8 +344,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             displayName: cleanName,
             phone: digits,
             email: '',
+            authMethod: 'phone',
           });
           setProfileMeta(meta);
+          void logInteractionEvent({ type: 'login', detail: 'تسجيل حساب جديد برقم الهاتف' });
           setAuthModalOpen(false);
           return true;
         } else {
@@ -333,8 +356,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             displayName: name.trim() || cred.user.displayName || 'قارئ',
             phone: digits,
             email: '',
+            authMethod: 'phone',
           });
           setProfileMeta(meta);
+          void logInteractionEvent({ type: 'login', detail: 'دخول برقم الهاتف وكلمة المرور' });
           setAuthModalOpen(false);
           return true;
         }

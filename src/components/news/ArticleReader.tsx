@@ -268,7 +268,11 @@ export function ArticleReader({
     setCommentFeedback(null);
     try {
       await addArticleComment(article.id, commentText, profileMeta?.displayName);
-      void adjustCommentCounter(1);
+      void adjustCommentCounter(1, {
+        id: article.id,
+        title: article.title,
+        textPreview: commentText.trim(),
+      });
       setCommentText('');
       const refreshed = await fetchArticleComments(article.id, isAdmin);
       setComments(refreshed);
@@ -497,9 +501,10 @@ export function ArticleReader({
 
                 <ShareButtons
                   title={article.title}
-                  url={article.link}
                   articleId={article.id}
                   category={article.category}
+                  image={heroImg}
+                  source={article.source}
                 />
               </div>
             </header>

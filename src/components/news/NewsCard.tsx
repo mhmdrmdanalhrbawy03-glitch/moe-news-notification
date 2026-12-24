@@ -125,9 +125,10 @@ export function NewsCard({
           <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <ShareButtons
               title={article.title}
-              url={article.link}
               articleId={article.id}
               category={article.category}
+              image={article.image}
+              source={article.source}
               compact
             />
             <button
@@ -262,9 +263,10 @@ export function NewsCard({
       <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
         <ShareButtons
           title={article.title}
-          url={article.link}
           articleId={article.id}
           category={article.category}
+          image={article.image}
+          source={article.source}
           compact
         />
         <button

@@ -16,6 +16,7 @@ import { useAuth } from './contexts/AuthContext';
 import initialNewsData from './data/initialNews.json';
 import { AppPage } from './lib/categoryMeta';
 import { timestampToIso } from './lib/newsUtils';
+import { extractArticleIdFromLocation, setArticleUrlInHistory } from './lib/shareUtils';
 import {
   adjustBookmarkCounter,
   recordArticleView,
@@ -71,6 +72,7 @@ export default function App() {
   const [quickPublishOpen, setQuickPublishOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const deepLinkHandledRef = useRef(false);
 
   // Global Ctrl+K / Cmd+K shortcut for instant search
   useEffect(() => {
@@ -223,8 +225,45 @@ export default function App() {
 
   const handleOpenArticle = useCallback((article: NewsArticle) => {
     setSelectedArticle(article);
+    setArticleUrlInHistory(article.id);
     void recordArticleView(article);
   }, []);
+
+  const handleCloseArticle = useCallback(() => {
+    setSelectedArticle(null);
+    setArticleUrlInHistory(null);
+  }, []);
+
+  // Auto-open shared article deep link (/news/:id or ?article=:id)
+  useEffect(() => {
+    if (deepLinkHandledRef.current) return;
+    const linkedId = extractArticleIdFromLocation();
+    if (!linkedId) {
+      deepLinkHandledRef.current = true;
+      return;
+    }
+    const found = allCombinedArticles.find((a) => a.id === linkedId);
+    if (found) {
+      deepLinkHandledRef.current = true;
+      handleOpenArticle(found);
+      return;
+    }
+    // Ask server cache / published Firestore articles if not in initial snapshot
+    let cancelled = false;
+    fetch(`/api/article-by-id/${encodeURIComponent(linkedId)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (cancelled || !json?.article || deepLinkHandledRef.current) return;
+        deepLinkHandledRef.current = true;
+        handleOpenArticle(json.article as NewsArticle);
+      })
+      .catch(() => {
+        // Will retry once live feed / custom articles load
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [allCombinedArticles, handleOpenArticle]);
 
   const handleNavigate = useCallback(
     (page: AppPage, category?: string, query?: string) => {
@@ -271,7 +310,7 @@ export default function App() {
       } else {
         try {
           await addUserBookmark(user.uid, article);
-          void adjustBookmarkCounter(1);
+          void adjustBookmarkCounter(1, { id: article.id, title: article.title });
           setBookmarks((prev) => [
             {
               articleId: article.id,
@@ -468,7 +507,7 @@ export default function App() {
         isBookmarked={selectedArticle ? bookmarkedIdSet.has(selectedArticle.id) : false}
         onToggleBookmark={handleToggleBookmark}
         onSelectRelated={handleOpenArticle}
-        onClose={() => setSelectedArticle(null)}
+        onClose={handleCloseArticle}
       />
 
       <SearchModal

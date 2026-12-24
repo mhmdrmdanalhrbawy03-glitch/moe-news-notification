@@ -116,12 +116,14 @@ service cloud.firestore {
 
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'photoURL', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'phone', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'phone', 'authMethod', 'lastSeenAt', 'updatedAt'])
         && isValidId(data.uid)
         && data.uid == userId
         && isBoundedString(data.displayName, 0, 120)
         && isBoundedString(data.email, 0, 180)
         && (!('phone' in data) || isBoundedString(data.phone, 0, 24))
+        && (!('authMethod' in data) || data.authMethod in ['google', 'phone', 'email', 'quick'])
+        && (!('lastSeenAt' in data) || data.lastSeenAt is timestamp)
         && isValidOptionalUrl(data.photoURL, 600)
         && data.updatedAt == request.time;
     }
@@ -215,6 +217,28 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidInteractionEvent(data) {
+      return data.keys().hasAll([
+        'type', 'userId', 'userName', 'userContact', 'authMethod',
+        'articleId', 'articleTitle', 'detail', 'visitorId', 'createdAt'
+      ])
+        && data.keys().hasOnly([
+          'type', 'userId', 'userName', 'userContact', 'authMethod',
+          'articleId', 'articleTitle', 'detail', 'visitorId', 'createdAt'
+        ])
+        && data.type in ['visit', 'view', 'share', 'bookmark', 'comment', 'login']
+        && isValidId(data.userId)
+        && isBoundedString(data.userName, 1, 120)
+        && isBoundedString(data.userContact, 0, 180)
+        && data.authMethod in ['google', 'phone', 'email', 'quick', 'guest']
+        && isBoundedString(data.articleId, 0, 128)
+        && isBoundedString(data.articleTitle, 0, 240)
+        && isBoundedString(data.detail, 0, 200)
+        && isBoundedString(data.visitorId, 0, 64)
+        && data.createdAt == request.time
+        && ((isSignedIn() && data.userId == request.auth.uid) || (!isSignedIn() && data.userId == 'guest'));
+    }
+
     // ---------- /settings/portal ----------
     match /settings/{docId} {
       allow get: if isValidId(docId) && docId == 'portal';
@@ -258,7 +282,7 @@ service cloud.firestore {
       allow update: if isSignedIn() && isValidId(userId) && isOwner(userId)
         && isValidUserProfile(incoming(), userId)
         && incoming().uid == existing().uid
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'phone', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'phone', 'authMethod', 'lastSeenAt', 'updatedAt']);
       allow delete: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
 
       // ---------- /users/{userId}/bookmarks/{articleId} ----------
@@ -374,6 +398,15 @@ service cloud.firestore {
         && incoming().views >= existing().views && incoming().views <= existing().views + 1
         && incoming().shares >= existing().shares && incoming().shares <= existing().shares + 1;
       allow delete: if isAdmin() && isValidId(articleId);
+    }
+
+    // ---------- /interactions/{eventId} (Admin-only read, anti-spoof create) ----------
+    match /interactions/{eventId} {
+      allow get: if isValidId(eventId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(eventId) && isValidInteractionEvent(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(eventId);
     }
   }
 }
