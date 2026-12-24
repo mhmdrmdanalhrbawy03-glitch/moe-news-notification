@@ -1,0 +1,424 @@
+{
+  "entities": {
+    "PortalSettings": {
+      "title": "PortalSettings",
+      "description": "Global site configuration and editorial overrides replacing overrides.json.",
+      "type": "object",
+      "properties": {
+        "breaking": {
+          "type": "array",
+          "description": "Up to 5 breaking news headlines displayed in the crimson bar."
+        },
+        "pinnedIds": {
+          "type": "array",
+          "description": "Up to 20 article IDs pinned to the hero showcase."
+        },
+        "hiddenIds": {
+          "type": "array",
+          "description": "Up to 100 article IDs hidden from the public feed."
+        },
+        "portalTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Main masthead title."
+        },
+        "credit": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Editorial credit line."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who updated the settings."
+        }
+      },
+      "required": ["breaking", "pinnedIds", "hiddenIds", "portalTitle", "credit", "updatedAt", "updatedBy"]
+    },
+    "Article": {
+      "title": "Article",
+      "description": "Original or curated education news article stored directly in Firestore.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 240,
+          "description": "Headline in Arabic."
+        },
+        "excerpt": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Short summary lead."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 12000,
+          "description": "Full article text in plain prose paragraphs."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Source outlet or ministry department."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "امتحانات",
+            "المعلمون والوظائف",
+            "البكالوريا والثانوية",
+            "مدارس ومصروفات",
+            "قرارات وبيانات",
+            "أنشطة وفعاليات",
+            "أخبار الوزارة"
+          ],
+          "description": "Portal section category."
+        },
+        "link": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Optional external source URL."
+        },
+        "image": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Optional cover image URL."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["published", "draft"],
+          "description": "Publication visibility."
+        },
+        "isBreaking": {
+          "type": "boolean",
+          "description": "Whether highlighted as breaking news."
+        },
+        "isPinned": {
+          "type": "boolean",
+          "description": "Whether pinned to the lead hero showcase."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the authoring admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "title",
+        "excerpt",
+        "body",
+        "source",
+        "category",
+        "link",
+        "image",
+        "status",
+        "isBreaking",
+        "isPinned",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated reader profile containing PII, strictly isolated to owner and admins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "User display name."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 180,
+          "description": "User email address (PII)."
+        },
+        "photoURL": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 600,
+          "description": "Profile avatar URL."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last sign-in or profile update timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "updatedAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Saved news article owned by a specific authenticated user.",
+      "type": "object",
+      "properties": {
+        "articleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Stable ID of the saved article."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Snapshot headline."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100,
+          "description": "Source outlet name."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60,
+          "description": "Article category."
+        },
+        "link": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Original link."
+        },
+        "image": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Article thumbnail URL."
+        },
+        "excerpt": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400,
+          "description": "Short excerpt."
+        },
+        "pubDate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Publication date ISO string."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when bookmarked."
+        }
+      },
+      "required": ["articleId", "userId", "title", "source", "category", "link", "image", "excerpt", "pubDate", "createdAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Reader discussion comment linked to an article ID.",
+      "type": "object",
+      "properties": {
+        "articleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID of the article being commented on."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the commenter."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Public display name."
+        },
+        "authorPhoto": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 600,
+          "description": "Optional avatar URL."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 600,
+          "description": "Comment prose."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["visible", "hidden"],
+          "description": "Moderation status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["articleId", "authorId", "authorName", "authorPhoto", "text", "status", "createdAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Trusted administrator directory granting editorial dashboard access.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin Firebase Auth UID."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 180,
+          "description": "Admin email."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Admin label."
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who granted access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["uid", "email", "displayName", "addedBy", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Site-wide announcement or breaking news alert pushed by admins to visitors.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Short notification headline."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Notification message body."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["breaking", "article", "announcement"],
+          "description": "Alert severity/kind."
+        },
+        "articleId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "description": "Optional related article ID."
+        },
+        "link": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Optional external destination URL."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who sent the notification."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when pushed."
+        }
+      },
+      "required": ["title", "body", "type", "articleId", "link", "authorId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/settings/portal": {
+      "schema": { "$ref": "#/entities/PortalSettings" },
+      "description": "Global public portal configuration (breaking bar, pinned/hidden IDs, credit)."
+    },
+    "/articles/{articleId}": {
+      "schema": { "$ref": "#/entities/Article" },
+      "description": "Admin-authored news articles and announcements."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles with PII restricted to owner or admin."
+    },
+    "/users/{userId}/bookmarks/{articleId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "Personal saved articles subcollection synced per user."
+    },
+    "/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Reader comments attached to news articles."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Role-based allowlist of authorized portal administrators."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Broadcast notifications pushed by admins to portal readers."
+    }
+  }
+}
