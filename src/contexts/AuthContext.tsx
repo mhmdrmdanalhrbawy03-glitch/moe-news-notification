@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInAnonymously,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -10,13 +11,14 @@ import {
   User,
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { auth, db, googleProvider } from '../lib/firebase';
+import { auth, db, ensureAuthPersistence, googleProvider } from '../lib/firebase';
 import { logInteractionEvent } from '../services/analyticsService';
 import { BOOTSTRAP_ADMIN_EMAIL, SCHEMA_LIMITS } from '../types';
 
 const LOCAL_PROFILE_KEY = 'moe-news-reader-profile';
 
 export interface LocalProfileMeta {
+  uid?: string;
   displayName: string;
   phone: string;
   email: string;
@@ -36,16 +38,22 @@ interface AuthContextValue {
   signInWithGoogle: () => Promise<boolean>;
   signInWithEmail: (email: string, password: string) => Promise<boolean>;
   signUpWithEmail: (name: string, email: string, password: string) => Promise<boolean>;
+  sendPasswordReset: (email: string) => Promise<{ ok: boolean; message: string }>;
   signInWithPhone: (name: string, phone: string, password: string, mode: 'login' | 'register') => Promise<boolean>;
   signInQuickReader: (name: string, phone: string) => Promise<boolean>;
+  updateReaderProfile: (name: string, phone: string) => Promise<{ ok: boolean; message: string }>;
   logout: () => Promise<void>;
   clearAuthError: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function normalizePhoneDigits(raw: string): string {
-  return raw.replace(/\D+/g, '').replace(/^0020/, '0').replace(/^20(?=1)/, '0');
+/** Converts Arabic-Indic (٠-٩) and Persian (۰-۹) digits to Latin (0-9) and normalizes Egypt prefix. */
+export function normalizePhoneDigits(raw: string): string {
+  const latin = raw
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+  return latin.replace(/\D+/g, '').replace(/^0020/, '0').replace(/^20(?=1)/, '0');
 }
 
 function phoneToEmailAlias(phoneDigits: string): string {
@@ -60,19 +68,21 @@ function saveLocalProfile(meta: LocalProfileMeta): void {
   }
 }
 
-function readLocalProfile(): LocalProfileMeta | null {
+function readLocalProfile(expectedUid?: string): LocalProfileMeta | null {
   try {
     const raw = localStorage.getItem(LOCAL_PROFILE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LocalProfileMeta;
-    return parsed?.displayName ? parsed : null;
+    if (!parsed?.displayName) return null;
+    if (expectedUid && parsed.uid && parsed.uid !== expectedUid) return null;
+    return parsed;
   } catch {
     return null;
   }
 }
 
 function mapFirebaseAuthError(err: unknown): string {
-  const code = (err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '');
+  const code = err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
   const msg = err instanceof Error ? err.message : '';
   const combined = `${code} ${msg}`.toLowerCase();
 
@@ -80,16 +90,16 @@ function mapFirebaseAuthError(err: unknown): string {
     return '';
   }
   if (combined.includes('popup-blocked')) {
-    return 'المتصفح منع نافذة تسجيل الدخول المنبثقة. اسمح بالنوافذ المنبثقة أو استخدم الدخول بالاسم ورقم الهاتف.';
+    return 'المتصفح منع نافذة Google المنبثقة. اسمح بالنوافذ المنبثقة أو استخدم الدخول بالاسم ورقم الهاتف.';
   }
   if (combined.includes('unauthorized-domain')) {
-    return 'النطاق الحالي غير مضاف في إعدادات Google Sign-In. يمكنك الدخول الآن بالاسم ورقم الهاتف أو البريد الإلكتروني.';
+    return 'هذا النطاق غير مضاف في إعدادات Firebase Authentication → Authorized domains. أضفه أو استخدم الاسم ورقم الهاتف.';
   }
   if (combined.includes('invalid-credential') || combined.includes('wrong-password') || combined.includes('user-not-found')) {
     return 'بيانات الدخول غير صحيحة. تأكد من الرقم/البريد وكلمة المرور أو أنشئ حساباً جديداً.';
   }
   if (combined.includes('email-already-in-use')) {
-    return 'هذا الرقم أو البريد مسجّل بالفعل — اختر «تسجيل الدخول» بدلاً من «إنشاء حساب».';
+    return 'هذا الرقم أو البريد مسجّل بالفعل — اختر «تسجيل الدخول» بدلاً من «حساب جديد».';
   }
   if (combined.includes('weak-password')) {
     return 'كلمة المرور ضعيفة جداً (يجب أن تكون 6 أحرف أو أرقام على الأقل).';
@@ -98,7 +108,7 @@ function mapFirebaseAuthError(err: unknown): string {
     return 'صيغة البريد الإلكتروني غير صحيحة.';
   }
   if (combined.includes('operation-not-allowed')) {
-    return 'طريقة الدخول هذه غير مفعّلة حالياً في إعدادات Firebase — استخدم الدخول السريع بالاسم ورقم الهاتف أو Google.';
+    return 'طريقة الدخول هذه غير مفعّلة حالياً في Firebase Console (Authentication → Sign-in method).';
   }
   if (combined.includes('too-many-requests')) {
     return 'تمت محاولات كثيرة متتالية. انتظر قليلاً ثم حاول مرة أخرى.';
@@ -113,9 +123,33 @@ async function syncUserProfile(
   currentUser: User,
   extra?: Partial<LocalProfileMeta>,
 ): Promise<LocalProfileMeta> {
-  const cached = readLocalProfile();
+  const cached = readLocalProfile(currentUser.uid);
+
+  // Pull existing Firestore profile when local cache is absent so phone/name are never overwritten with ''
+  let remote: Partial<LocalProfileMeta> = {};
+  if (!extra?.phone || !extra?.displayName) {
+    try {
+      const snap = await getDoc(doc(db, 'users', currentUser.uid));
+      if (snap.exists()) {
+        const d = snap.data();
+        remote = {
+          displayName: typeof d.displayName === 'string' ? d.displayName : undefined,
+          phone: typeof d.phone === 'string' ? d.phone : undefined,
+          email: typeof d.email === 'string' ? d.email : undefined,
+          authMethod:
+            d.authMethod === 'google' || d.authMethod === 'phone' || d.authMethod === 'email' || d.authMethod === 'quick'
+              ? d.authMethod
+              : undefined,
+        };
+      }
+    } catch {
+      // Non-fatal if offline or first sign-in
+    }
+  }
+
   const displayName = (
     extra?.displayName ||
+    remote.displayName ||
     currentUser.displayName ||
     cached?.displayName ||
     'قارئ'
@@ -123,11 +157,12 @@ async function syncUserProfile(
     .trim()
     .slice(0, SCHEMA_LIMITS.displayNameMax);
 
-  const rawEmail = extra?.email ?? currentUser.email ?? cached?.email ?? '';
+  const rawEmail = extra?.email ?? remote.email ?? currentUser.email ?? cached?.email ?? '';
   const email = rawEmail.endsWith('@moe-news.app') ? '' : rawEmail.slice(0, SCHEMA_LIMITS.emailMax);
-  const phone = (extra?.phone ?? cached?.phone ?? '').trim().slice(0, 24);
+  const phone = (extra?.phone ?? remote.phone ?? cached?.phone ?? '').trim().slice(0, 24);
   const detectedMethod: 'google' | 'phone' | 'email' | 'quick' =
     extra?.authMethod ||
+    remote.authMethod ||
     cached?.authMethod ||
     (currentUser.isAnonymous
       ? 'quick'
@@ -137,7 +172,13 @@ async function syncUserProfile(
       ? 'google'
       : 'email');
 
-  const meta: LocalProfileMeta = { displayName, phone, email, authMethod: detectedMethod };
+  const meta: LocalProfileMeta = {
+    uid: currentUser.uid,
+    displayName,
+    phone,
+    email,
+    authMethod: detectedMethod,
+  };
   saveLocalProfile(meta);
 
   try {
@@ -182,19 +223,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
-      if (nextUser) {
-        const meta = await syncUserProfile(nextUser);
-        setProfileMeta(meta);
-        const adminStatus = await checkIsAdmin(nextUser);
-        setIsAdmin(adminStatus);
-      } else {
-        setIsAdmin(false);
-      }
-      setAuthReady(true);
+    let active = true;
+    let unsubscribe = () => {};
+    void ensureAuthPersistence().finally(() => {
+      if (!active) return;
+      unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+        if (!active) return;
+        setUser(nextUser);
+        if (nextUser) {
+          const meta = await syncUserProfile(nextUser);
+          if (!active) return;
+          setProfileMeta(meta);
+          const adminStatus = await checkIsAdmin(nextUser);
+          if (!active) return;
+          setIsAdmin(adminStatus);
+        } else {
+          setIsAdmin(false);
+          setProfileMeta(null);
+          try {
+            localStorage.removeItem(LOCAL_PROFILE_KEY);
+          } catch {
+            // Ignore
+          }
+        }
+        setAuthReady(true);
+      });
     });
-    return unsubscribe;
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   const openAuthModal = useCallback(() => {
@@ -210,6 +268,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthError(null);
     setIsSigningIn(true);
     try {
+      await ensureAuthPersistence();
       const cred = await signInWithPopup(auth, googleProvider);
       const meta = await syncUserProfile(cred.user, {
         displayName: cred.user.displayName || 'قارئ',
@@ -233,6 +292,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthError(null);
     setIsSigningIn(true);
     try {
+      await ensureAuthPersistence();
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
       const meta = await syncUserProfile(cred.user, { email: email.trim(), authMethod: 'email' });
       setProfileMeta(meta);
@@ -257,6 +317,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setAuthError('اكتب اسمك الكامل (حرفين على الأقل).');
           return false;
         }
+        await ensureAuthPersistence();
         const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
         await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
         const meta = await syncUserProfile(cred.user, {
@@ -278,6 +339,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const sendPasswordReset = useCallback(async (email: string): Promise<{ ok: boolean; message: string }> => {
+    const clean = email.trim();
+    if (!clean || !clean.includes('@')) {
+      return { ok: false, message: 'اكتب بريدك الإلكتروني أولاً ثم اضغط استعادة كلمة المرور.' };
+    }
+    try {
+      await sendPasswordResetEmail(auth, clean);
+      return { ok: true, message: 'تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني.' };
+    } catch (err) {
+      return { ok: false, message: mapFirebaseAuthError(err) || 'تعذر إرسال رابط الاستعادة.' };
+    }
+  }, []);
+
   const signInQuickReader = useCallback(async (name: string, phone: string): Promise<boolean> => {
     setAuthError(null);
     setIsSigningIn(true);
@@ -289,9 +363,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
       if (digits.length < 10 || digits.length > 15) {
-        setAuthError('من فضلك أدخل رقم هاتف صحيح (مثال: 01012345678).');
+        setAuthError('من فضلك أدخل رقم هاتف مصري صحيح (مثال: 01012345678).');
         return false;
       }
+      await ensureAuthPersistence();
       const cred = await signInAnonymously(auth);
       await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
       const meta = await syncUserProfile(cred.user, {
@@ -324,9 +399,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const digits = normalizePhoneDigits(phone);
         if (digits.length < 10 || digits.length > 15) {
-          setAuthError('من فضلك أدخل رقم هاتف صحيح (مثال: 01012345678).');
+          setAuthError('من فضلك أدخل رقم هاتف مصري صحيح (مثال: 01012345678).');
           return false;
         }
+        await ensureAuthPersistence();
         const aliasEmail = phoneToEmailAlias(digits);
         if (mode === 'register') {
           const cleanName = name.trim();
@@ -353,7 +429,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } else {
           const cred = await signInWithEmailAndPassword(auth, aliasEmail, password);
           const meta = await syncUserProfile(cred.user, {
-            displayName: name.trim() || cred.user.displayName || 'قارئ',
+            displayName: name.trim() || undefined,
             phone: digits,
             email: '',
             authMethod: 'phone',
@@ -366,7 +442,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         const code = err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
         if (code.includes('operation-not-allowed') && mode === 'register') {
-          // Graceful seamless fallback to Anonymous Firebase Auth + Firestore Profile
           return await signInQuickReader(name, phone);
         }
         setAuthError(mapFirebaseAuthError(err) || 'تعذر تسجيل الدخول برقم الهاتف.');
@@ -376,6 +451,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [signInQuickReader],
+  );
+
+  const updateReaderProfile = useCallback(
+    async (name: string, phone: string): Promise<{ ok: boolean; message: string }> => {
+      if (!auth.currentUser) {
+        return { ok: false, message: 'سجّل الدخول أولاً لتعديل بياناتك.' };
+      }
+      const cleanName = name.trim();
+      const digits = phone.trim() ? normalizePhoneDigits(phone) : '';
+      if (cleanName.length < 2) {
+        return { ok: false, message: 'اكتب اسماً صحيحاً (حرفين على الأقل).' };
+      }
+      if (digits && (digits.length < 10 || digits.length > 15)) {
+        return { ok: false, message: 'تأكد من صحة رقم الهاتف المصري (مثال: 01012345678).' };
+      }
+      try {
+        await updateProfile(auth.currentUser, { displayName: cleanName }).catch(() => {});
+        const meta = await syncUserProfile(auth.currentUser, {
+          displayName: cleanName,
+          phone: digits,
+        });
+        setProfileMeta(meta);
+        return { ok: true, message: 'تم حفظ بيانات حسابك بنجاح.' };
+      } catch {
+        return { ok: false, message: 'تعذر تحديث البيانات حالياً.' };
+      }
+    },
+    [],
   );
 
   const logout = useCallback(async () => {
@@ -406,8 +509,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signInWithGoogle,
         signInWithEmail,
         signUpWithEmail,
+        sendPasswordReset,
         signInWithPhone,
         signInQuickReader,
+        updateReaderProfile,
         logout,
         clearAuthError,
       }}

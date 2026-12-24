@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { ArrowUp, X } from 'lucide-react';
 import { AuthModal } from './components/AuthModal';
 import { HomePage } from './components/home/HomePage';
 import { BreakingBar } from './components/layout/BreakingBar';
@@ -16,6 +16,12 @@ import { useAuth } from './contexts/AuthContext';
 import initialNewsData from './data/initialNews.json';
 import { AppPage } from './lib/categoryMeta';
 import { timestampToIso } from './lib/newsUtils';
+import {
+  clearReadingHistory,
+  HistoryEntry,
+  readReadingHistory,
+  recordReadingHistory,
+} from './lib/readingHistory';
 import { extractArticleIdFromLocation, setArticleUrlInHistory } from './lib/shareUtils';
 import {
   adjustBookmarkCounter,
@@ -72,7 +78,15 @@ export default function App() {
   const [quickPublishOpen, setQuickPublishOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [readingHistory, setReadingHistory] = useState<HistoryEntry[]>(() => readReadingHistory());
+  const [showScrollTop, setShowScrollTop] = useState(false);
   const deepLinkHandledRef = useRef(false);
+
+  useEffect(() => {
+    const onScroll = () => setShowScrollTop(window.scrollY > 500);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   // Global Ctrl+K / Cmd+K shortcut for instant search
   useEffect(() => {
@@ -226,8 +240,15 @@ export default function App() {
   const handleOpenArticle = useCallback((article: NewsArticle) => {
     setSelectedArticle(article);
     setArticleUrlInHistory(article.id);
+    setReadingHistory(recordReadingHistory(article));
     void recordArticleView(article);
   }, []);
+
+  const handleClearHistory = useCallback(() => {
+    clearReadingHistory();
+    setReadingHistory([]);
+    showToast('تم مسح سجل القراءة.');
+  }, [showToast]);
 
   const handleCloseArticle = useCallback(() => {
     setSelectedArticle(null);
@@ -430,6 +451,8 @@ export default function App() {
             isAdmin={isAdmin}
             refreshing={refreshing}
             lastSyncedAt={lastSyncedAt}
+            readingHistory={readingHistory}
+            onClearHistory={handleClearHistory}
             onRefresh={() => {
               loadLiveFeed(true);
               loadFirestorePublic();
@@ -529,6 +552,18 @@ export default function App() {
       />
 
       <AuthModal />
+
+      {showScrollTop && !selectedArticle && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          className="fixed bottom-5 right-5 z-40 w-11 h-11 rounded-full bg-navy hover:bg-accent text-white shadow-xl border border-white/15 flex items-center justify-center cursor-pointer transition-colors no-print"
+          aria-label="العودة للأعلى"
+          title="العودة للأعلى"
+        >
+          <ArrowUp className="w-5 h-5" />
+        </button>
+      )}
 
       {toast && (
         <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs sm:text-sm font-bold shadow-2xl max-w-[90vw] truncate">

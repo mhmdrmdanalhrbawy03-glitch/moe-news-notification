@@ -39,11 +39,26 @@ interface ArticleReaderProps {
   onClose: () => void;
 }
 
+const FONT_SCALE_KEY = 'moe-news-font-scale';
+
 const FONT_SCALES = [
   { id: 'sm', label: 'A-', cls: 'text-[15px] leading-[1.95]' },
   { id: 'md', label: 'A', cls: 'text-[17px] leading-[2.05]' },
   { id: 'lg', label: 'A+', cls: 'text-[19.5px] leading-[2.15]' },
 ] as const;
+
+type FontScaleId = (typeof FONT_SCALES)[number]['id'];
+
+function readInitialFontScale(): FontScaleId {
+  if (typeof window === 'undefined') return 'md';
+  try {
+    const saved = localStorage.getItem(FONT_SCALE_KEY);
+    if (saved === 'sm' || saved === 'md' || saved === 'lg') return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'md';
+}
 
 export function ArticleReader({
   article,
@@ -56,8 +71,16 @@ export function ArticleReader({
   const { user, profileMeta, isAdmin, openAuthModal } = useAuth();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-  const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>('md');
+  const [fontScale, setFontScale] = useState<FontScaleId>(() => readInitialFontScale());
   const [scrollProgress, setScrollProgress] = useState(0);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(FONT_SCALE_KEY, fontScale);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [fontScale]);
 
   // Full-article extraction state
   const [extracted, setExtracted] = useState<ExtractedArticle | null>(null);
@@ -214,6 +237,7 @@ export function ArticleReader({
   const fullTextJoined = paragraphs.join(' ');
   const wordCount = extracted?.wordCount || fullTextJoined.split(/\s+/).filter(Boolean).length;
   const readMins = extracted?.readingMinutes || estimateReadingMinutes(fullTextJoined || article.title);
+  const remainingMins = Math.max(1, Math.ceil(readMins * (1 - scrollProgress / 100)));
   const highlights = extracted?.highlights || [];
   const heroImg = (extracted?.leadImage && extracted.leadImage.startsWith('https://') ? extracted.leadImage : '') || article.image;
   const activeScaleClass = FONT_SCALES.find((s) => s.id === fontScale)?.cls || FONT_SCALES[1].cls;
@@ -340,7 +364,11 @@ export function ArticleReader({
               <span aria-hidden="true" className="hidden sm:inline text-white/40">·</span>
               <span className="hidden sm:inline-flex items-center gap-1 tabular-nums text-slate-300 shrink-0">
                 <Clock className="w-3.5 h-3.5" />
-                {readMins} د قراءة
+                {scrollProgress >= 95
+                  ? 'اكتملت القراءة'
+                  : scrollProgress > 5
+                  ? `متبقي ${remainingMins} د`
+                  : `${readMins} د قراءة`}
               </span>
             </div>
 

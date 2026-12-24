@@ -1,5 +1,12 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  getAuth,
+  GoogleAuthProvider,
+  indexedDBLocalPersistence,
+  setPersistence,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -7,8 +14,42 @@ const app = initializeApp(firebaseConfig);
 
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+auth.languageCode = 'ar';
+
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+let persistencePromise: Promise<void> | null = null;
+
+/**
+ * Explicitly enforces durable client-side login persistence across page refreshes,
+ * tab closes, mobile browsers, and Vercel / iframe deployments.
+ */
+export function ensureAuthPersistence(): Promise<void> {
+  if (persistencePromise) return persistencePromise;
+  persistencePromise = (async () => {
+    try {
+      await setPersistence(auth, indexedDBLocalPersistence);
+      return;
+    } catch {
+      // Fallback for restricted storage environments
+    }
+    try {
+      await setPersistence(auth, browserLocalPersistence);
+      return;
+    } catch {
+      // Last-resort session fallback
+    }
+    try {
+      await setPersistence(auth, browserSessionPersistence);
+    } catch {
+      // Keep Firebase default if all persistence APIs are blocked
+    }
+  })();
+  return persistencePromise;
+}
+
+void ensureAuthPersistence();
 
 export enum OperationType {
   CREATE = 'create',
@@ -74,4 +115,4 @@ export async function testConnection(): Promise<void> {
     }
   }
 }
-testConnection();
+void testConnection();

@@ -3,10 +3,12 @@ import {
   Bell,
   ChevronLeft,
   FileText,
+  History,
   Plus,
   RefreshCw,
   Search,
   ShieldCheck,
+  Trash2,
 } from 'lucide-react';
 import { AppPage, getCategoryColor, QUICK_TOPICS } from '../../lib/categoryMeta';
 import {
@@ -14,6 +16,7 @@ import {
   formatRelativeArabic,
   formatTimestampArabic,
 } from '../../lib/newsUtils';
+import { HistoryEntry } from '../../lib/readingHistory';
 import { NEWS_CATEGORIES, NewsArticle, NotificationItem } from '../../types';
 import { HeroCarousel } from '../HeroCarousel';
 import { NewsCard } from '../news/NewsCard';
@@ -29,6 +32,8 @@ interface HomePageProps {
   isAdmin: boolean;
   refreshing: boolean;
   lastSyncedAt?: number | null;
+  readingHistory?: HistoryEntry[];
+  onClearHistory?: () => void;
   onRefresh: () => void;
   onOpenSearch: () => void;
   onNavigate: (page: AppPage, category?: string, query?: string) => void;
@@ -46,6 +51,8 @@ export function HomePage({
   isAdmin,
   refreshing,
   lastSyncedAt,
+  readingHistory = [],
+  onClearHistory,
   onRefresh,
   onOpenSearch,
   onNavigate,
@@ -244,6 +251,71 @@ export function HomePage({
 
       {/* Academic Calendar Milestones Countdown */}
       <AcademicMilestonesBar />
+
+      {/* Continue Reading Recent History Strip */}
+      {readingHistory.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-display text-sm sm:text-base font-extrabold text-navy dark:text-white inline-flex items-center gap-2">
+              <History className="w-4 h-4 text-accent" />
+              <span>أكمل القراءة</span>
+              <span className="text-xs font-bold text-slate-400 tabular-nums">({readingHistory.length})</span>
+            </h2>
+            {onClearHistory && (
+              <button
+                type="button"
+                onClick={onClearHistory}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-accent cursor-pointer transition-colors"
+              >
+                <Trash2 className="w-3 h-3" />
+                <span>مسح السجل</span>
+              </button>
+            )}
+          </div>
+          <div className="flex items-stretch gap-3 overflow-x-auto no-scrollbar pb-1">
+            {readingHistory.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  const found = visibleArticles.find((a) => a.id === item.id);
+                  onOpenArticle(
+                    found || {
+                      id: item.id,
+                      title: item.title,
+                      source: item.source,
+                      category: item.category,
+                      link: item.link,
+                      image: item.image,
+                      excerpt: item.excerpt,
+                      pubDate: item.pubDate,
+                      isCustom: false,
+                    },
+                  );
+                }}
+                className="w-[260px] sm:w-[290px] shrink-0 flex items-center gap-3 p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-accent transition-colors text-right cursor-pointer group shadow-sm"
+              >
+                <div className="w-16 h-16 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 shrink-0">
+                  <NewsImage
+                    src={item.image}
+                    alt={item.title}
+                    category={item.category}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="text-xs font-bold text-navy dark:text-white group-hover:text-accent line-clamp-2 leading-snug">
+                    {item.title}
+                  </p>
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                    {item.source} · {item.category}
+                  </p>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 3-Card Horizontal Spotlight Strip */}
       {spotlightThree.length > 0 && (

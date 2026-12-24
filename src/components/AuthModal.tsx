@@ -1,5 +1,17 @@
 import React, { useState } from 'react';
-import { Lock, Mail, Newspaper, Phone, ShieldCheck, User, X } from 'lucide-react';
+import {
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  Mail,
+  Newspaper,
+  Phone,
+  ShieldCheck,
+  User,
+  X,
+} from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
 type AuthTab = 'phone' | 'email' | 'google';
@@ -14,6 +26,7 @@ export function AuthModal() {
     signInWithGoogle,
     signInWithEmail,
     signUpWithEmail,
+    sendPasswordReset,
     signInWithPhone,
     signInQuickReader,
   } = useAuth();
@@ -26,17 +39,30 @@ export function AuthModal() {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetFeedback, setResetFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 
   if (!authModalOpen) return null;
 
   const switchTab = (next: AuthTab) => {
     setTab(next);
+    setPassword('');
+    setShowPassword(false);
+    setResetFeedback(null);
+    clearAuthError();
+  };
+
+  const switchMode = (next: 'register' | 'login') => {
+    setMode(next);
+    setPassword('');
+    setResetFeedback(null);
     clearAuthError();
   };
 
   const handlePhoneSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.trim().length > 0) {
+    if (mode === 'login' || password.trim().length > 0) {
       await signInWithPhone(name, phone, password, mode);
     } else {
       // Allow frictionless Name + Phone quick login for readers
@@ -46,10 +72,23 @@ export function AuthModal() {
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setResetFeedback(null);
     if (mode === 'register') {
       await signUpWithEmail(name, email, password);
     } else {
       await signInWithEmail(email, password);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    clearAuthError();
+    setResetting(true);
+    setResetFeedback(null);
+    try {
+      const res = await sendPasswordReset(email);
+      setResetFeedback(res);
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -121,16 +160,26 @@ export function AuthModal() {
             </div>
           )}
 
+          {resetFeedback && (
+            <div
+              className={`p-3 rounded-lg border text-xs font-bold leading-relaxed flex items-start gap-2 ${
+                resetFeedback.ok
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 text-accent'
+              }`}
+            >
+              {resetFeedback.ok && <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />}
+              <span>{resetFeedback.message}</span>
+            </div>
+          )}
+
           {/* Tab 1: Name & Phone */}
           {tab === 'phone' && (
             <form onSubmit={handlePhoneSubmit} className="space-y-3.5">
               <div className="grid grid-cols-2 rounded-lg bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold">
                 <button
                   type="button"
-                  onClick={() => {
-                    setMode('register');
-                    clearAuthError();
-                  }}
+                  onClick={() => switchMode('register')}
                   className={`py-1.5 rounded-md cursor-pointer transition-colors ${
                     mode === 'register'
                       ? 'bg-navy text-white'
@@ -141,10 +190,7 @@ export function AuthModal() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setMode('login');
-                    clearAuthError();
-                  }}
+                  onClick={() => switchMode('login')}
                   className={`py-1.5 rounded-md cursor-pointer transition-colors ${
                     mode === 'login'
                       ? 'bg-navy text-white'
@@ -195,14 +241,22 @@ export function AuthModal() {
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
                   <input
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     required={mode === 'login'}
                     minLength={mode === 'login' ? 6 : undefined}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="6 أحرف أو أرقام على الأقل"
-                    className="w-full h-10 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pr-9 pl-3 text-sm text-navy dark:text-white focus:outline-none focus:border-accent"
+                    className="w-full h-10 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pr-9 pl-10 text-sm text-navy dark:text-white focus:outline-none focus:border-accent"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((s) => !s)}
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-navy dark:hover:text-white cursor-pointer"
+                    aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
 
@@ -228,10 +282,7 @@ export function AuthModal() {
               <div className="grid grid-cols-2 rounded-lg bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold">
                 <button
                   type="button"
-                  onClick={() => {
-                    setMode('register');
-                    clearAuthError();
-                  }}
+                  onClick={() => switchMode('register')}
                   className={`py-1.5 rounded-md cursor-pointer transition-colors ${
                     mode === 'register'
                       ? 'bg-navy text-white'
@@ -242,10 +293,7 @@ export function AuthModal() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setMode('login');
-                    clearAuthError();
-                  }}
+                  onClick={() => switchMode('login')}
                   className={`py-1.5 rounded-md cursor-pointer transition-colors ${
                     mode === 'login'
                       ? 'bg-navy text-white'
@@ -290,18 +338,39 @@ export function AuthModal() {
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-navy dark:text-slate-200 block">كلمة المرور</label>
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-navy dark:text-slate-200 block">كلمة المرور</label>
+                  {mode === 'login' && (
+                    <button
+                      type="button"
+                      disabled={resetting}
+                      onClick={handleForgotPassword}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-accent hover:underline cursor-pointer disabled:opacity-60"
+                    >
+                      <KeyRound className="w-3 h-3" />
+                      <span>{resetting ? 'جاري الإرسال...' : 'نسيت كلمة المرور؟'}</span>
+                    </button>
+                  )}
+                </div>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
                   <input
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     required
                     minLength={6}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="6 أحرف على الأقل"
-                    className="w-full h-10 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pr-9 pl-3 text-sm text-navy dark:text-white focus:outline-none focus:border-accent"
+                    className="w-full h-10 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pr-9 pl-10 text-sm text-navy dark:text-white focus:outline-none focus:border-accent"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((s) => !s)}
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-navy dark:hover:text-white cursor-pointer"
+                    aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
 
@@ -339,6 +408,12 @@ export function AuthModal() {
               </p>
             </div>
           )}
+
+          {/* Persistence reassurance */}
+          <p className="pt-2 border-t border-slate-100 dark:border-slate-800 text-center text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>يتم حفظ تسجيل دخولك تلقائياً على هذا الجهاز</span>
+          </p>
         </div>
       </div>
     </div>
