@@ -2,10 +2,12 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Noto Kufi Arabic", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-display: "Alexandria", "IBM Plex Sans Arabic", system-ui, sans-serif;
   --font-sans: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
-  --color-accent: #d6202b;
-  --color-accent-dark: #b41620;
+  --color-navy: #0b192c;
+  --color-navy-light: #152a47;
+  --color-accent: #c8102e;
+  --color-accent-dark: #9e0b22;
 }
 
 @layer base {
@@ -41,7 +43,7 @@
 @keyframes fadeInSlide {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
@@ -50,7 +52,7 @@
 }
 
 .animate-slide-in {
-  animation: fadeInSlide 0.35s cubic-bezier(0.22, 0.61, 0.36, 1);
+  animation: fadeInSlide 0.3s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -33,7 +33,7 @@ service cloud.firestore {
     }
 
     function isBootstrapAdmin() {
-      return isVerified() && request.auth.token.email == 'moajjj34@gmail.com';
+      return isVerified() && request.auth.token.email.lower() == 'moajjj34@gmail.com';
     }
 
     function isAdmin() {
@@ -68,6 +68,10 @@ service cloud.firestore {
         'أنشطة وفعاليات',
         'أخبار الوزارة'
       ];
+    }
+
+    function isSafeNonNegCounter(val) {
+      return val is int && val >= 0 && val <= 100000000;
     }
 
     // ---------- Entity Validators ----------
@@ -176,6 +180,40 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidAnalyticsSummary(data) {
+      return data.keys().hasAll(['totalVisits', 'totalArticleViews', 'totalShares', 'totalBookmarks', 'totalComments', 'updatedAt'])
+        && data.keys().hasOnly(['totalVisits', 'totalArticleViews', 'totalShares', 'totalBookmarks', 'totalComments', 'updatedAt'])
+        && isSafeNonNegCounter(data.totalVisits)
+        && isSafeNonNegCounter(data.totalArticleViews)
+        && isSafeNonNegCounter(data.totalShares)
+        && isSafeNonNegCounter(data.totalBookmarks)
+        && isSafeNonNegCounter(data.totalComments)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidDailyAnalytics(data, dateKey) {
+      return data.keys().hasAll(['date', 'visits', 'views', 'shares', 'updatedAt'])
+        && data.keys().hasOnly(['date', 'visits', 'views', 'shares', 'updatedAt'])
+        && data.date == dateKey
+        && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isSafeNonNegCounter(data.visits)
+        && isSafeNonNegCounter(data.views)
+        && isSafeNonNegCounter(data.shares)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidArticleStats(data, articleId) {
+      return data.keys().hasAll(['articleId', 'title', 'category', 'views', 'shares', 'updatedAt'])
+        && data.keys().hasOnly(['articleId', 'title', 'category', 'views', 'shares', 'updatedAt'])
+        && isValidId(data.articleId)
+        && data.articleId == articleId
+        && isBoundedString(data.title, 1, 240)
+        && isBoundedString(data.category, 1, 60)
+        && isSafeNonNegCounter(data.views)
+        && isSafeNonNegCounter(data.shares)
+        && data.updatedAt == request.time;
+    }
+
     // ---------- /settings/portal ----------
     match /settings/{docId} {
       allow get: if isValidId(docId) && docId == 'portal';
@@ -250,9 +288,7 @@ service cloud.firestore {
         && incoming().articleId == existing().articleId
         && incoming().authorId == existing().authorId
         && incoming().createdAt == existing().createdAt
-        && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status']))
-        );
+        && (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status']));
       allow delete: if isVerified() && isValidId(commentId)
         && (existing().authorId == request.auth.uid || isAdmin());
     }
@@ -279,6 +315,64 @@ service cloud.firestore {
         && isAdmin();
       allow update: if false;
       allow delete: if isVerified() && isValidId(notificationId) && isAdmin();
+    }
+
+    // ---------- /analytics/summary (Admin read, bounded +1 counter updates) ----------
+    match /analytics/{docId} {
+      allow get: if isValidId(docId) && docId == 'summary' && isAdmin();
+      allow create: if isValidId(docId) && docId == 'summary'
+        && isValidAnalyticsSummary(incoming())
+        && incoming().totalVisits <= 1
+        && incoming().totalArticleViews <= 1
+        && incoming().totalShares <= 1
+        && incoming().totalBookmarks <= 1
+        && incoming().totalComments <= 1;
+      allow update: if isValidId(docId) && docId == 'summary'
+        && isValidAnalyticsSummary(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'totalVisits', 'totalArticleViews', 'totalShares', 'totalBookmarks', 'totalComments', 'updatedAt'
+        ])
+        && incoming().totalVisits >= existing().totalVisits && incoming().totalVisits <= existing().totalVisits + 1
+        && incoming().totalArticleViews >= existing().totalArticleViews && incoming().totalArticleViews <= existing().totalArticleViews + 1
+        && incoming().totalShares >= existing().totalShares && incoming().totalShares <= existing().totalShares + 1
+        && incoming().totalBookmarks >= existing().totalBookmarks - 1 && incoming().totalBookmarks <= existing().totalBookmarks + 1
+        && incoming().totalComments >= existing().totalComments - 1 && incoming().totalComments <= existing().totalComments + 1;
+      allow delete: if false;
+    }
+
+    // ---------- /analytics_daily/{dateKey} ----------
+    match /analytics_daily/{dateKey} {
+      allow get: if isValidId(dateKey) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(dateKey)
+        && isValidDailyAnalytics(incoming(), dateKey)
+        && incoming().visits <= 1
+        && incoming().views <= 1
+        && incoming().shares <= 1;
+      allow update: if isValidId(dateKey)
+        && isValidDailyAnalytics(incoming(), dateKey)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['visits', 'views', 'shares', 'updatedAt'])
+        && incoming().visits >= existing().visits && incoming().visits <= existing().visits + 1
+        && incoming().views >= existing().views && incoming().views <= existing().views + 1
+        && incoming().shares >= existing().shares && incoming().shares <= existing().shares + 1;
+      allow delete: if false;
+    }
+
+    // ---------- /article_stats/{articleId} ----------
+    match /article_stats/{articleId} {
+      allow get: if isValidId(articleId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(articleId)
+        && isValidArticleStats(incoming(), articleId)
+        && incoming().views <= 1
+        && incoming().shares <= 1;
+      allow update: if isValidId(articleId)
+        && isValidArticleStats(incoming(), articleId)
+        && incoming().articleId == existing().articleId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'views', 'shares', 'updatedAt'])
+        && incoming().views >= existing().views && incoming().views <= existing().views + 1
+        && incoming().shares >= existing().shares && incoming().shares <= existing().shares + 1;
+      allow delete: if isAdmin() && isValidId(articleId);
     }
   }
 }

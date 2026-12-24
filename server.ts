@@ -10,7 +10,28 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const REPO_NEWS_URL = 'https://raw.githubusercontent.com/alherbawy550-a11y/moe-news/main/news.json';
-const CACHE_TTL_MS = 10 * 60 * 1000;
+const CACHE_TTL_MS = 5 * 60 * 1000;
+
+const BING_QUERIES = [
+  'وزارة التربية والتعليم مصر',
+  'وزير التربية والتعليم مصر',
+  'الثانوية العامة البكالوريا مصر',
+  'امتحانات نصف العام مصر',
+  'مسابقة المعلمين وزارة التعليم',
+];
+
+const EG_SOURCES = [
+  'المصري اليوم', 'اليوم السابع', 'صدى البلد', 'الوطن', 'القاهرة 24', 'مصراوي', 'مبتدا',
+  'الشروق', 'الوفد', 'الدستور', 'أخبار اليوم', 'تحيا مصر', 'فيتو', 'كشكول', 'السبورة',
+  'صوت الأمة', 'الهيئة الوطنية للإعلام',
+];
+
+const EG_DOMAINS = [
+  'youm7.com', 'almasryalyoum.com', 'elbalad.news', 'elwatannews.com', 'cairo24.com',
+  'masrawy.com', 'mobtada.com', 'shorouknews.com', 'alwafd.news', 'dostor.org',
+  'akhbarelyom.com', 'tahiamasr.com', 'vetogate.com', 'soutalomma.com', 'maspero.eg',
+  'egypttelegraph.com',
+];
 
 interface RawRepoItem {
   title?: string;
@@ -52,6 +73,17 @@ function categorize(title: string): string {
   return 'أخبار الوزارة';
 }
 
+function decodeHtml(s: string): string {
+  return s
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+}
+
 function normalizeImage(url: string): string {
   if (!url) return '';
   let clean = url.trim().replace(/^http:\/\//i, 'https://');
@@ -59,6 +91,53 @@ function normalizeImage(url: string): string {
     clean = clean.replace(/&(w|h|c|rs|qlt)=\d+/g, '') + '&w=1200&h=675&c=7&rs=1';
   }
   return clean;
+}
+
+function isEgyptianSource(source: string, link: string): boolean {
+  const lower = link.toLowerCase();
+  return (
+    EG_SOURCES.some((s) => source.includes(s)) ||
+    EG_DOMAINS.some((d) => lower.includes(d))
+  );
+}
+
+async function fetchBingRssItems(): Promise<RawRepoItem[]> {
+  const results: RawRepoItem[] = [];
+  await Promise.allSettled(
+    BING_QUERIES.map(async (q) => {
+      const url = `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=RSS&setlang=ar&cc=EG&qft=sortbydate%3d%221%22`;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      try {
+        const resp = await fetch(url, {
+          signal: controller.signal,
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; EducationNewsBot/1.0)',
+          },
+        });
+        clearTimeout(timer);
+        if (!resp.ok) return;
+        const xml = await resp.text();
+        const items = xml.match(/<item>[\s\S]*?<\/item>/g) || [];
+        for (const it of items) {
+          const title = decodeHtml((it.match(/<title>([\s\S]*?)<\/title>/)?.[1] || '').trim());
+          const source = decodeHtml((it.match(/<News:Source>([\s\S]*?)<\/News:Source>/)?.[1] || '').trim());
+          const rawLink = decodeHtml((it.match(/<link>([\s\S]*?)<\/link>/)?.[1] || '').trim());
+          const realMatch = rawLink.match(/[?&]url=([^&]+)/);
+          const link = realMatch ? decodeURIComponent(realMatch[1]) : rawLink;
+          const excerpt = decodeHtml((it.match(/<description>([\s\S]*?)<\/description>/)?.[1] || '').trim());
+          const pub = (it.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1] || '').trim();
+          const image = decodeHtml((it.match(/<News:Image>([\s\S]*?)<\/News:Image>/)?.[1] || '').trim());
+          if (!title || !link) continue;
+          if (!isEgyptianSource(source, link)) continue;
+          results.push({ title, source, link, excerpt, pub, image });
+        }
+      } catch {
+        clearTimeout(timer);
+      }
+    }),
+  );
+  return results;
 }
 
 function normalizeList(rows: RawRepoItem[]): NormalizedArticle[] {
@@ -97,7 +176,7 @@ function normalizeList(rows: RawRepoItem[]): NormalizedArticle[] {
   }
 
   out.sort((a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime());
-  return out.slice(0, 90);
+  return out.slice(0, 100);
 }
 
 let cachedNews: { data: NormalizedArticle[]; fetchedAt: number; origin: 'live' | 'fallback' } | null = null;
@@ -118,39 +197,30 @@ async function fetchLiveNews(forceRefresh = false) {
     return cachedNews;
   }
 
+  const combined: RawRepoItem[] = [];
+
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    const resp = await fetch(REPO_NEWS_URL, {
-      signal: controller.signal,
-      headers: { Accept: 'application/json' },
-    });
-    clearTimeout(timer);
+    const [bingItems, repoRes] = await Promise.all([
+      fetchBingRssItems(),
+      fetch(REPO_NEWS_URL, { headers: { Accept: 'application/json' } }).catch(() => null),
+    ]);
+    combined.push(...bingItems);
 
-    if (!resp.ok) {
-      throw new Error(`Upstream HTTP ${resp.status}`);
+    if (repoRes && repoRes.ok) {
+      const rows = (await repoRes.json()) as RawRepoItem[];
+      if (Array.isArray(rows)) combined.push(...rows);
     }
 
-    const rows = (await resp.json()) as RawRepoItem[];
-    if (!Array.isArray(rows) || rows.length === 0) {
-      throw new Error('Upstream payload empty');
+    if (combined.length > 0) {
+      const normalized = normalizeList(combined);
+      cachedNews = { data: normalized, fetchedAt: now, origin: 'live' };
+      return cachedNews;
     }
-
-    const normalized = normalizeList(rows);
-    cachedNews = {
-      data: normalized,
-      fetchedAt: now,
-      origin: 'live',
-    };
-    return cachedNews;
+    throw new Error('No upstream items returned');
   } catch (err) {
-    console.warn('Live moe-news sync failed, serving fallback snapshot:', err instanceof Error ? err.message : err);
+    console.warn('Live auto-sync warning, serving fallback snapshot:', err instanceof Error ? err.message : err);
     const fallback = readFallbackNews();
-    cachedNews = {
-      data: fallback,
-      fetchedAt: now,
-      origin: 'fallback',
-    };
+    cachedNews = { data: fallback, fetchedAt: now, origin: 'fallback' };
     return cachedNews;
   }
 }

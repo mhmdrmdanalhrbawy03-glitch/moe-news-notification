@@ -389,6 +389,47 @@
         }
       },
       "required": ["title", "body", "type", "articleId", "link", "authorId", "createdAt"]
+    },
+    "AnalyticsSummary": {
+      "title": "AnalyticsSummary",
+      "description": "Global real-time counters for portal visits, article views, shares, and engagement.",
+      "type": "object",
+      "properties": {
+        "totalVisits": { "type": "number" },
+        "totalArticleViews": { "type": "number" },
+        "totalShares": { "type": "number" },
+        "totalBookmarks": { "type": "number" },
+        "totalComments": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["totalVisits", "totalArticleViews", "totalShares", "totalBookmarks", "totalComments", "updatedAt"]
+    },
+    "DailyAnalytics": {
+      "title": "DailyAnalytics",
+      "description": "Per-day aggregated portal analytics document keyed by YYYY-MM-DD.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "visits": { "type": "number" },
+        "views": { "type": "number" },
+        "shares": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "visits", "views", "shares", "updatedAt"]
+    },
+    "ArticleStats": {
+      "title": "ArticleStats",
+      "description": "Per-article real view and share counters.",
+      "type": "object",
+      "properties": {
+        "articleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "views": { "type": "number" },
+        "shares": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["articleId", "title", "category", "views", "shares", "updatedAt"]
     }
   },
   "firestore": {
@@ -419,6 +460,18 @@
     "/notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/Notification" },
       "description": "Broadcast notifications pushed by admins to portal readers."
+    },
+    "/analytics/summary": {
+      "schema": { "$ref": "#/entities/AnalyticsSummary" },
+      "description": "Global visitor, view, and share counters."
+    },
+    "/analytics_daily/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyAnalytics" },
+      "description": "Daily analytics documents for owner dashboard charts."
+    },
+    "/article_stats/{articleId}": {
+      "schema": { "$ref": "#/entities/ArticleStats" },
+      "description": "Per-article views and shares leaderboard."
     }
   }
 }

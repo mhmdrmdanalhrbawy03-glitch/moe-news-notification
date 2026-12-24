@@ -31,28 +31,28 @@ export function HeroCarousel({ slides, pinnedSet, onSelectArticle }: HeroCarouse
   const isPinned = Boolean(active.isPinned) || pinnedSet.has(active.id);
 
   return (
-    <div className="relative rounded-2xl overflow-hidden bg-slate-950 aspect-[16/10] sm:aspect-[16/9] lg:h-full lg:min-h-[390px] group">
+    <div className="relative rounded-xl overflow-hidden bg-navy aspect-[16/10] sm:aspect-[16/9] lg:h-full lg:min-h-[410px] group border border-slate-200 dark:border-slate-800 shadow-sm">
       <NewsImage
         src={active.image}
         alt={active.title}
         category={active.category}
-        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
       />
 
-      {/* Strong editorial contrast scrim */}
+      {/* Strong Deep Navy broadcast scrim */}
       <div
-        className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/45 to-slate-950/10"
+        className="absolute inset-0 bg-gradient-to-t from-[#0b192c] via-[#0b192c]/50 to-[#0b192c]/10"
         aria-hidden="true"
       />
 
       {/* Top row: category & pinned indicator */}
       <div className="absolute top-4 right-4 left-4 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="px-3 py-1 rounded-lg bg-accent text-white text-xs font-bold shadow">
+          <span className="px-3 py-1 rounded bg-accent text-white text-xs font-extrabold shadow">
             {active.category}
           </span>
           {isPinned && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-950/75 text-white text-xs font-bold backdrop-blur-sm">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-navy/85 border border-white/20 text-white text-xs font-bold backdrop-blur-sm">
               <Pin className="w-3 h-3" />
               مثبت
             </span>
