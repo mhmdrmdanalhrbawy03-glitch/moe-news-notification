@@ -12,13 +12,22 @@ export function isBootstrapAdminEmail(email?: string | null): boolean {
 }
 
 export const NEWS_CATEGORIES = [
+  'أخبار مصر',
+  'عالمي ودولي',
+  'اقتصاد وأعمال',
+  'رياضة',
+  'تكنولوجيا',
+  'فن وثقافة',
+  'صحة وعلوم',
+  'منوعات وطقس',
+  'حوادث وقضاء',
+  'أخبار الوزارة',
   'امتحانات',
-  'المعلمون والوظائف',
   'البكالوريا والثانوية',
+  'المعلمون والوظائف',
   'مدارس ومصروفات',
   'قرارات وبيانات',
   'أنشطة وفعاليات',
-  'أخبار الوزارة',
 ] as const;
 
 export type NewsCategory = (typeof NEWS_CATEGORIES)[number];

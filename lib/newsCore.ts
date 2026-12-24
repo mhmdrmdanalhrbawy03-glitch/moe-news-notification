@@ -11,58 +11,72 @@ const ARTICLE_CACHE_MAX = 300;
 const FIRESTORE_PROJECT_ID = 'gen-lang-client-0544862477';
 const FIRESTORE_DATABASE_ID = 'ai-studio-32e8aae9-7702-4891-b7af-ac59d564e817';
 
-// Targeted Bing News RSS queries focused strictly on Egyptian Ministry of Education (K-12) news
-const BING_QUERIES = [
-  'وزارة التربية والتعليم اليوم مصر',
-  'وزير التربية والتعليم محمد عبد اللطيف',
-  'امتحانات الترم الأول صفوف النقل الشهادة الإعدادية',
-  'الثانوية العامة البكالوريا المصرية',
-  'مسابقة المعلمين وزارة التربية والتعليم',
-  'موعد إجازة نصف العام الدراسي مصر',
-  'site:youm7.com وزارة التربية والتعليم',
-  'site:elbalad.news وزارة التربية والتعليم',
-  'site:masrawy.com وزارة التربية والتعليم',
-  'site:vetogate.com وزارة التربية والتعليم',
-  'site:cairo24.com وزارة التربية والتعليم',
-  'site:kashqol.com وزارة التربية والتعليم',
-  'site:dostor.org وزارة التربية والتعليم',
-  'site:shorouknews.com وزارة التربية والتعليم',
-  'site:elaosboa.com وزارة التربية والتعليم',
-  'site:alsbbora.info وزارة التربية والتعليم',
-  'site:soutalomma.com امتحانات المدارس',
-  'site:egypttelegraph.com التعليم امتحانات',
-  'site:filgamaa.com معلم التعليم',
+// Comprehensive Bing News RSS queries covering ALL Egyptian, World, Economy, Sports, Tech, Arts, Health, Weather, Law & Education news
+const BING_QUERIES: Array<{ query: string; categoryHint?: string }> = [
+  // Egyptian Ministry of Education (kept full & strong)
+  { query: 'وزارة التربية والتعليم اليوم مصر', categoryHint: 'أخبار الوزارة' },
+  { query: 'امتحانات الترم الأول صفوف النقل الشهادة الإعدادية', categoryHint: 'امتحانات' },
+  { query: 'الثانوية العامة البكالوريا المصرية', categoryHint: 'البكالوريا والثانوية' },
+  { query: 'مسابقة المعلمين وزارة التربية والتعليم', categoryHint: 'المعلمون والوظائف' },
+  { query: 'موعد إجازة نصف العام الدراسي مصر', categoryHint: 'مدارس ومصروفات' },
+  // Egyptian General News
+  { query: 'أخبار مصر العاجلة اليوم', categoryHint: 'أخبار مصر' },
+  { query: 'قرارات الحكومة المصرية اليوم', categoryHint: 'أخبار مصر' },
+  { query: 'أخبار المحافظات مصر اليوم', categoryHint: 'أخبار مصر' },
+  // World / International News
+  { query: 'أخبار العالم العاجلة اليوم', categoryHint: 'عالمي ودولي' },
+  { query: 'أخبار الشرق الأوسط والعالم اليوم', categoryHint: 'عالمي ودولي' },
+  // Economy & Business
+  { query: 'سعر الدولار والذهب اليوم في مصر', categoryHint: 'اقتصاد وأعمال' },
+  { query: 'أخبار الاقتصاد المصري والبنك المركزي', categoryHint: 'اقتصاد وأعمال' },
+  // Sports
+  { query: 'أخبار الرياضة المصرية الأهلي الزمالك اليوم', categoryHint: 'رياضة' },
+  { query: 'دوري أبطال أوروبا محمد صلاح اليوم', categoryHint: 'رياضة' },
+  // Technology
+  { query: 'أخبار التكنولوجيا والذكاء الاصطناعي اليوم', categoryHint: 'تكنولوجيا' },
+  // Arts & Culture
+  { query: 'أخبار الفن والسينما والدراما مصر', categoryHint: 'فن وثقافة' },
+  // Health & Science
+  { query: 'أخبار الصحة والطب والعلوم اليوم', categoryHint: 'صحة وعلوم' },
+  // Weather & Lifestyle
+  { query: 'حالة الطقس اليوم في مصر درجات الحرارة', categoryHint: 'منوعات وطقس' },
+  // Accidents & Judiciary
+  { query: 'أخبار الحوادث والقضاء والنيابة مصر', categoryHint: 'حوادث وقضاء' },
 ];
 
-// Direct publisher RSS feeds verified live & fresh (UTF-8 Arabic XML)
-const DIRECT_RSS_FEEDS: Array<{ source: string; url: string }> = [
-  { source: 'صدى البلد', url: 'https://www.elbalad.news/rss.aspx?id=1' },
-  { source: 'مصراوي', url: 'https://www.masrawy.com/rss/feed/25/rss.aspx' },
-  { source: 'فيتو', url: 'https://www.vetogate.com/rss.aspx' },
-  { source: 'كشكول', url: 'https://www.kashqol.com/rss.aspx' },
-  { source: 'القاهرة 24', url: 'https://www.cairo24.com/rss.aspx' },
+// Direct publisher RSS feeds verified HTTP 200 live & fresh (Egyptian + International Arabic newsrooms)
+const DIRECT_RSS_FEEDS: Array<{ source: string; url: string; categoryHint?: string }> = [
+  // International Arabic Newsrooms (World, Economy, Tech, Sports, Science, Culture)
+  { source: 'BBC عربي', url: 'https://feeds.bbci.co.uk/arabic/rss.xml', categoryHint: 'عالمي ودولي' },
+  { source: 'الجزيرة نت', url: 'https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9', categoryHint: 'عالمي ودولي' },
+  { source: 'سكاي نيوز عربية', url: 'https://www.skynewsarabia.com/rss', categoryHint: 'عالمي ودولي' },
+  { source: 'DW عربية', url: 'https://rss.dw.com/xml/rss-ar-all', categoryHint: 'عالمي ودولي' },
+  { source: 'CNN بالعربية', url: 'https://arabic.cnn.com/api/v1/rss/rss.xml', categoryHint: 'عالمي ودولي' },
+  { source: 'RT Arabic', url: 'https://arabic.rt.com/rss/', categoryHint: 'عالمي ودولي' },
+  // Egyptian Newsrooms (General, Sports, Economy, World, Arts, Education)
+  { source: 'صدى البلد', url: 'https://www.elbalad.news/rss.aspx?id=1', categoryHint: 'أخبار مصر' },
+  { source: 'صدى البلد', url: 'https://www.elbalad.news/rss.aspx?id=2', categoryHint: 'رياضة' },
+  { source: 'صدى البلد', url: 'https://www.elbalad.news/rss.aspx?id=6', categoryHint: 'اقتصاد وأعمال' },
+  { source: 'صدى البلد', url: 'https://www.elbalad.news/rss.aspx?id=4', categoryHint: 'عالمي ودولي' },
+  { source: 'صدى البلد', url: 'https://www.elbalad.news/rss.aspx?id=3', categoryHint: 'فن وثقافة' },
+  { source: 'مصراوي', url: 'https://www.masrawy.com/rss/feed/25/rss.aspx', categoryHint: 'أخبار مصر' },
+  { source: 'فيتو', url: 'https://www.vetogate.com/rss.aspx', categoryHint: 'أخبار مصر' },
+  { source: 'كشكول', url: 'https://www.kashqol.com/rss.aspx', categoryHint: 'أخبار مصر' },
+  { source: 'القاهرة 24', url: 'https://www.cairo24.com/rss.aspx', categoryHint: 'أخبار مصر' },
 ];
 
-// Core Egyptian Ministry of Education (pre-university / K-12) keywords
-const MOE_POSITIVE_KEYWORDS =
-  /وزارة التربية والتعليم|التربية والتعليم|وزير التربية والتعليم|وزير التعليم|محمد عبد اللطيف|التعليم الفني|الثانوية العامة|الثانوية|البكالوريا المصرية|البكالوريا|الشهادة الإعدادية|الصف الثالث الإعدادي|الصفوف الأولى|صفوف النقل|الابتدائية|الابتدائي|الإعدادي|الإعدادية|أولى ثانوي|اولى ثانوي|ثانية ثانوي|تانية ثانوي|ثالثة ثانوي|ثالثة إعدادي|مدارس النيل|المدارس المصرية اليابانية|المدارس الرسمية|المدارس الخاصة|المدارس الدولية|المدارس الفنية|مدارس STEM|المدارس|مدرسة|طلاب المدارس|المعلمين|مسابقة.*معلم|30 ألف معلم|وظائف.*معلم|وظائف التربية والتعليم|مصروفات.*مدرس|مصاريف.*مدرس|رياض الأطفال|امتحانات الترم الأول|امتحانات الفصل الدراسي|جدول.*امتحان|امتحان.*ثانوي|امتحان.*إعدادي|امتحان.*ابتدائي|امتحان البرمجة|إجازة نصف العام|نصف العام الدراسي|التقييمات الأسبوعية|التقييم الأسبوعي|النماذج الاسترشادية|الكتب المدرسية|مناهج|المناهج|التربية الخاصة|التوكاتسو|كنترول|نظام البوكليت|امتحانات.*النقل|تعطيل الدراسة|تأجيل الدراسة|خريطة امتحانات|التعليم الأساسي|نتيجة.*الإعدادية|نتيجة.*الثانوية|تظلمات.*الثانوية|تظلمات.*الإعدادية|المعاهد الأزهرية|قطاع المعاهد|الترم الأول|مراجعة.*الصف|المدرسين|معلم مساعد|الفصل الدراسي الأول/;
-
-// Strong signal indicating story genuinely belongs to Ministry of Education / K-12 schools
-const STRONG_MOE_SIGNAL =
-  /وزارة التربية والتعليم|التربية والتعليم|وزير التربية والتعليم|وزير التعليم|محمد عبد اللطيف|الثانوية العامة|البكالوريا|الشهادة الإعدادية|صفوف النقل|مدارس|مدرسة|أولى ثانوي|ثانية ثانوي|الابتدائي|الإعدادي|إجازة نصف العام|النماذج الاسترشادية|التقييمات الأسبوعية|التوكاتسو|المعلمين|معلم مساعد|المعاهد الأزهرية/;
-
-// Pure university / higher-education terms to exclude unless strongly tied to K-12/MoE
-const HIGHER_ED_EXCLUDE =
-  /جامعة القاهرة|جامعة عين شمس|جامعة الإسكندرية|جامعة المنصورة|جامعة حلوان|جامعة الزقازيق|جامعة طنطا|جامعة أسيوط|جامعة بنها|جامعة الفيوم|الأهلية|التعليم العالي|عميد كلية|كلية الطب|كلية الهندسة|كلية دار العلوم|كلية الآداب|كلية التجارة|الدراسات العليا|ماجستير|دكتوراه|طلاب الجامعة|رئيس الجامعة|مجلس أمناء جامعة|تنسيق الجامعات|جامعة الأزهر|كلية البنات|كليات الجامعة|على مستوى الجامعة/;
-
-// Strictly verified open Egyptian education publishers that return full readable HTML (HTTP 200)
-const EG_DOMAINS = [
+// Verified open Egyptian & international Arabic news domains returning full readable HTML (HTTP 200)
+const OPEN_NEWS_DOMAINS = [
+  // Egyptian open publishers
   'youm7.com', 'elbalad.news', 'cairo24.com', 'masrawy.com', 'shorouknews.com',
   'dostor.org', 'vetogate.com', 'soutalomma.com', 'elaosboa.com', 'alsbbora.info',
   'egypttelegraph.com', 'kashqol.com', 'filgamaa.com', 'youlyou.com',
+  // International Arabic open newsrooms
+  'bbc.com', 'bbci.co.uk', 'aljazeera.net', 'skynewsarabia.com',
+  'dw.com', 'arabic.cnn.com', 'arabic.rt.com', 'rtarabic.com',
 ];
 
-// Domains blocked by Cloudflare/403 JS challenges, video-only stubs, or non-Egyptian sources
+// Domains blocked by Cloudflare/403 JS challenges or video-only stubs
 const BLOCKED_CLOUDFLARE_DOMAINS = [
   'almasryalyoum.com',
   'elwatannews.com',
@@ -77,9 +91,12 @@ const BLOCKED_CLOUDFLARE_DOMAINS = [
   'tahiamasr.com',
   'mshireb.com',
   'maspero.eg',
+  'france24.com',
 ];
 
-const MAX_ARTICLE_AGE_DAYS = 21;
+const MAX_ARTICLE_AGE_DAYS = 14;
+const MAX_TOTAL_ARTICLES = 220;
+const MAX_PER_CATEGORY = 22;
 
 interface RawRepoItem {
   title?: string;
@@ -88,6 +105,7 @@ interface RawRepoItem {
   excerpt?: string;
   pub?: string;
   image?: string;
+  categoryHint?: string;
 }
 
 export interface NormalizedArticle {
@@ -117,29 +135,27 @@ export interface ExtractedArticlePayload {
   fetchedAt: string;
 }
 
-const CATS: Array<[string, string[]]> = [
-  ['امتحانات', ['امتحان', 'امتحانات', 'نتيجة', 'نتائج', 'جدول', 'لجان', 'تصحيح', 'الفرصة الثانية', 'درجات', 'التظلم', 'تظلمات']],
-  ['المعلمون والوظائف', ['معلم', 'معلمين', 'المعلمين', 'مسابقة', 'تعيين', 'وظائف', 'تثبيت', 'مساعد', 'كادر', 'الأزهر', 'معلمات']],
-  ['البكالوريا والثانوية', ['بكالوريا', 'الثانوية', 'ثانوي', 'ثانوى', 'الإعدادية', 'اعدادية', 'الشهادة', 'اولى ثانوي', 'أولى ثانوي']],
-  ['مدارس ومصروفات', ['مدارس', 'مدرسة', 'مصروفات', 'خاصة', 'دولية', 'رياض أطفال', 'كتب', 'التحويل', 'فصل دراسي', 'تغذية', 'إجازة']],
-  ['قرارات وبيانات', ['قرار', 'قرارات', 'بيان', 'تعليمات', 'وزير', 'الوزارة', 'رسميا', 'رسمياً', 'عاجل']],
-  ['أنشطة وفعاليات', ['فعاليات', 'احتفالية', 'ملتقى', 'تكريم', 'معرض', 'مسابقة أوائل', 'إذاعة', 'ورشة', 'ندوة', 'أولمبياد', 'جامعة']],
+// Strong Ministry of Education regex so K-12 education stories always route into Education categories
+const MOE_CORE_RE =
+  /وزارة التربية والتعليم|التربية والتعليم|وزير التربية والتعليم|وزير التعليم|محمد عبد اللطيف|الثانوية العامة|البكالوريا|الشهادة الإعدادية|صفوف النقل|المدارس|مدرسة|أولى ثانوي|ثانية ثانوي|الابتدائي|الابتدائية|الإعدادي|الإعدادية|إجازة نصف العام|النماذج الاسترشادية|التقييمات الأسبوعية|التوكاتسو|مسابقة.*معلم|30 ألف معلم|المعلمين|معلم مساعد|المعاهد الأزهرية|رياض الأطفال|مصروفات.*مدرس|مصاريف.*مدرس/;
+
+const CATS: Array<[string, RegExp]> = [
+  // Specific Ministry of Education sub-categories first (when story is genuinely education)
+  ['البكالوريا والثانوية', /بكالوريا|الثانوية العامة|ثانوي|أولى ثانوي|ثانية ثانوي|الشهادة الإعدادية|الصف الثالث الإعدادي/],
+  ['المعلمون والوظائف', /معلم|معلمين|المعلمين|معلمات|مسابقة.*معلم|30 ألف معلم|كادر المعلم|تعيين.*معلم/],
+  ['امتحانات', /امتحانات|امتحان|جدول.*امتحان|لجان الامتحان|تصحيح|تظلمات.*(?:الثانوية|الإعدادية|الأزهر)|نظام البوكليت|النماذج الاسترشادية|نتيجة.*(?:الإعدادية|الثانوية)/],
+  ['مدارس ومصروفات', /مدارس|مدرسة|مصروفات.*مدرس|مصاريف.*مدرس|رياض الأطفال|الكتب المدرسية|التوكاتسو|إجازة نصف العام|تعطيل الدراسة/],
+  // General Egyptian & World News Categories
+  ['رياضة', /كرة القدم|الأهلي|الزمالك|بيراميدز|الدوري المصري|الدوري الإنجليزي|الدوري الإسباني|دوري أبطال|منتخب مصر|محمد صلاح|ليفربول|ريال مدريد|برشلونة|مانشستر|حسام حسن|الأولمبياد|كأس العالم|كأس الأمم|مباراة|مدرب|فيفا|يويفا|تنس|كرة السلة|كرة اليد|الملاعب|انتقالات/],
+  ['اقتصاد وأعمال', /الدولار|سعر الذهب|عيار 21|الذهب|البورصة|البنك المركزي|أسعار الصرف|التضخم|الفائدة|النفط|البترول|الغاز|أسعار السلع|الفراخ|الدواجن|الاستثمار|الناتج المحلي|صندوق النقد|الموازنة|الجنيه المصري|الريال|اليورو|البيتكوين|العملات الرقمية|الضرائب|الصادرات|الجمارك|الشركات|اقتصاد/],
+  ['تكنولوجيا', /ذكاء اصطناعي|الذكاء الاصطناعي|ChatGPT|أوبن إيه آي|جوجل|آبل|آيفون|سامسونج|مايكروسوفت|ميتا|إنستجرام|واتساب|تيليجرام|فيسبوك|تيك توك|أمن سيبراني|هواتف|هاتف ذكي|تطبيق|إنترنت|شرائح|تكنولوجيا|روبوت|الفضاء|ناسا|أقمار صناعية|إيلون ماسك|سبيس إكس/],
+  ['فن وثقافة', /فيلم|سينما|مسلسل|دراما|مهرجان|أغنية|مطرب|فنان|فنانة|ممثل|ممثلة|مسرح|كتاب|معرض القاهرة للكتاب|رواية|ثقافة|تراث|أوبرا|موسيقى|هوليوود|أوسكار|ترفيه/],
+  ['صحة وعلوم', /صحة|وزارة الصحة|طبيب|أطباء|مستشفى|مرض|علاج|لقاح|دواء|فيروس|سرطان|تغذية|السمنة|القلب|السكري|علمي|علماء|دراسة علمية|بحث علمي|البيئة|التغير المناخي|الاحتباس الحراري|تلوث الهواء|أبحاث/],
+  ['حوادث وقضاء', /النيابة العامة|محكمة|قضاء|جنايات|مصرع|حادث|ضبط|حبس|سجن|جريمة|سرقة|قتل|تحقيقات|المتهم|الشرطة|الداخلية|إنقاذ|حريق|غرق|إصابة|انقلاب/],
+  ['منوعات وطقس', /الطقس|الأرصاد|درجات الحرارة|أمطار|رياح|شبورة|سيول|موجة برد|موجة حارة|فلك|أبراج|رمضان|عيد|الأعياد|السفر|سياحة|منوعات|وصفات|موضة|زواج|دعاء|دار الإفتاء|المفتي|القرآن/],
+  ['قرارات وبيانات', /بيان رسمي|قرار وزاري|رئاسة الجمهورية|مجلس الوزراء|مدبولي|السيسي|البرلمان|مجلس النواب|تعليمات رسمية/],
+  ['أنشطة وفعاليات', /احتفالية|ملتقى|تكريم|معرض|ورشة عمل|ندوة|مؤتمر/],
 ];
-
-const NON_EG = /قطر|السعودية|الكويت|الإمارات|الأردن|عمان|البحرين|تونس|الجزائر|المغرب|ليبيا|العراق|اليمن|تعز|لبنان|سوريا|فلسطين|السودان|الدوحة/;
-const BLOCK = /جريم|قتل|اعتداء|حادث|وفاة|وفيات|مصرع|ضبط|حبس|تحرش|جثة|انتحار|مشاجر|سرق|جنايات|محكمة|الزمالك|الأهلي|لجنة الحكام|مرتضى منصور|دوري أبطال|كرة القدم|تنس الطاولة|أسعار الفراخ|الدواجن|سعر الذهب|سعر الدولار|دار الإفتاء|المفتي|حكم تهنئة|دعاء يوم|مسجد المشير|عزاء عم|ترامب|موسكو|كييف|أوكرانيا|روسيا|الهدنة التجارية|الولايات المتحدة|وزير الدفاع|الاستثمارية|القوافل الطبية|هيئة الكتاب|الطقس اليوم/;
-
-function isRelevantMoeArticle(title: string, excerpt: string): boolean {
-  const combined = `${title} ${excerpt}`.trim();
-  if (!combined) return false;
-  if (BLOCK.test(title)) return false;
-  if (NON_EG.test(title) && !/مصر|القاهرة|الجيزة|الإسكندرية/.test(title)) return false;
-  if (!MOE_POSITIVE_KEYWORDS.test(combined)) return false;
-  // Require strong K-12/MoE signal if any university/higher-ed word is present
-  if (HIGHER_ED_EXCLUDE.test(title)) return false;
-  if (HIGHER_ED_EXCLUDE.test(excerpt) && !STRONG_MOE_SIGNAL.test(title)) return false;
-  return true;
-}
 
 const NOISE_PATTERNS = [
   /اقرأ\s*(أيض[اً]|ايضا|المزيد)\s*[:：]?/,
@@ -154,11 +170,45 @@ const NOISE_PATTERNS = [
   /^التفاصيل$/,
 ];
 
-function categorize(title: string): string {
-  for (const [name, keys] of CATS) {
-    if (keys.some((k) => title.includes(k))) return name;
+const WORLD_SOURCES = /BBC عربي|الجزيرة نت|سكاي نيوز عربية|DW عربية|CNN بالعربية|RT Arabic|إندبندنت عربية/;
+const EGYPT_MENTION = /مصر|القاهرة|الجيزة|الإسكندرية|الأقصر|أسوان|المنصورة|طنطا|السويس|بورسعيد|الإسماعيلية|المنيا|أسيوط|سوهاج|قنا|الفيوم|الشرقية|الدقهلية|القليوبية|الغربية|المنوفية|البحيرة|دمياط|السيسي|مدبولي|الجنيه/;
+const WORLD_MENTION = /ترامب|أمريكا|الولايات المتحدة|واشنطن|أوروبا|روسيا|موسكو|أوكرانيا|كييف|الصين|بكين|اليابان|إسرائيل|غزة|فلسطين|لبنان|سوريا|العراق|إيران|طهران|تركيا|فرنسا|باريس|ألمانيا|برلين|بريطانيا|لندن|السودان|اليمن|الأمم المتحدة|الناتو|الاتحاد الأوروبي/;
+
+function categorize(title: string, excerpt = '', hint?: string): string {
+  const combined = `${title} ${excerpt}`;
+  // 1. Prioritize genuine Ministry of Education stories cleanly
+  if (MOE_CORE_RE.test(title) || (MOE_CORE_RE.test(excerpt) && !WORLD_SOURCES.test(hint || ''))) {
+    if (CATS[0][1].test(title)) return 'البكالوريا والثانوية';
+    if (CATS[1][1].test(title)) return 'المعلمون والوظائف';
+    if (CATS[2][1].test(title)) return 'امتحانات';
+    if (CATS[3][1].test(title)) return 'مدارس ومصروفات';
+    if (/قرار|بيان|رسميا|رسمياً|عاجل/.test(title)) return 'قرارات وبيانات';
+    if (/معرض|تكريم|مسابقة أوائل|إذاعة|ورشة|ندوة|احتفالية/.test(title)) return 'أنشطة وفعاليات';
+    return 'أخبار الوزارة';
   }
-  return 'أخبار الوزارة';
+
+  // 2. Match general Egyptian & World topic categories on title first
+  for (const [name, re] of CATS.slice(4)) {
+    if (re.test(title)) return name;
+  }
+
+  // 3. Respect explicit RSS/query category hint when unambiguous
+  if (hint && ['رياضة', 'اقتصاد وأعمال', 'تكنولوجيا', 'فن وثقافة', 'صحة وعلوم', 'حوادث وقضاء', 'منوعات وطقس'].includes(hint)) {
+    return hint;
+  }
+
+  // 4. Route between Egypt vs World cleanly
+  if (WORLD_MENTION.test(title) && !EGYPT_MENTION.test(title)) return 'عالمي ودولي';
+  if (EGYPT_MENTION.test(title)) return 'أخبار مصر';
+  if (hint === 'عالمي ودولي') return 'عالمي ودولي';
+  if (WORLD_MENTION.test(combined) && !EGYPT_MENTION.test(combined)) return 'عالمي ودولي';
+
+  // 5. Fallback check on excerpt for broad topics
+  for (const [name, re] of CATS.slice(4, 11)) {
+    if (re.test(excerpt)) return name;
+  }
+
+  return hint || 'أخبار مصر';
 }
 
 function decodeHtml(s: string): string {
@@ -199,10 +249,10 @@ function isBlockedCloudflare(link: string): boolean {
   return BLOCKED_CLOUDFLARE_DOMAINS.some((d) => lower.includes(d));
 }
 
-function isEgyptianSource(_source: string, link: string): boolean {
+function isAllowedNewsSource(_source: string, link: string): boolean {
   if (isBlockedCloudflare(link)) return false;
   const lower = link.toLowerCase();
-  return EG_DOMAINS.some((d) => lower.includes(d));
+  return OPEN_NEWS_DOMAINS.some((d) => lower.includes(d));
 }
 
 let cachedNews: { data: NormalizedArticle[]; fetchedAt: number; origin: 'live' | 'fallback' } | null = null;
@@ -227,7 +277,7 @@ export function isAllowedArticleUrl(rawUrl: string): boolean {
   ) {
     return false;
   }
-  if (EG_DOMAINS.some((d) => host === d || host.endsWith('.' + d))) return true;
+  if (OPEN_NEWS_DOMAINS.some((d) => host === d || host.endsWith('.' + d))) return true;
   if (cachedNews?.data.some((a) => a.link === rawUrl)) return true;
   return false;
 }
@@ -422,6 +472,7 @@ export async function extractFullArticle(url: string): Promise<ExtractedArticleP
       '.details',
       '.body-text',
       'article',
+      'main',
     ];
 
     let bestDomLines: string[] = [];
@@ -536,7 +587,7 @@ export async function extractFullArticle(url: string): Promise<ExtractedArticleP
 async function fetchDirectPublisherRss(): Promise<RawRepoItem[]> {
   const results: RawRepoItem[] = [];
   await Promise.allSettled(
-    DIRECT_RSS_FEEDS.map(async ({ source, url }) => {
+    DIRECT_RSS_FEEDS.map(async ({ source, url, categoryHint }) => {
       try {
         const resp = await fetch(url, {
           signal: AbortSignal.timeout(6000),
@@ -544,22 +595,26 @@ async function fetchDirectPublisherRss(): Promise<RawRepoItem[]> {
         });
         if (!resp.ok) return;
         const xml = await resp.text();
-        const items = xml.match(/<item>[\s\S]*?<\/item>/gi) || [];
+        const items = xml.match(/<item[\s>][\s\S]*?<\/item>/gi) || [];
         for (const it of items) {
           const title = decodeHtml(it.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || '');
-          const linkRaw = (it.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim();
+          const linkRaw = (it.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || '')
+            .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+            .replace(/&amp;/g, '&')
+            .trim();
           const descRaw = it.match(/<description>([\s\S]*?)<\/description>/i)?.[1] || '';
           const pub = (it.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1] || '').trim();
           const mediaUrl =
             it.match(/<media:content[^>]+url=["']([^"']+)["']/i)?.[1] ||
+            it.match(/<media:thumbnail[^>]+url=["']([^"']+)["']/i)?.[1] ||
             it.match(/<enclosure[^>]+url=["']([^"']+)["']/i)?.[1] ||
             descRaw.match(/<img[^>]+src=["']([^"']+)["']/i)?.[1] ||
             '';
           const excerpt = decodeHtml(descRaw).slice(0, 320);
 
           if (!title || !linkRaw) continue;
-          if (!isRelevantMoeArticle(title, excerpt)) continue;
-          results.push({ title, source, link: linkRaw, excerpt, pub, image: mediaUrl });
+          if (/فيديو|بودكاست\s*[:|]/.test(title) && excerpt.length < 40) continue;
+          results.push({ title, source, link: linkRaw, excerpt, pub, image: mediaUrl, categoryHint });
         }
       } catch {
         // Skip unreachable feed
@@ -572,12 +627,12 @@ async function fetchDirectPublisherRss(): Promise<RawRepoItem[]> {
 async function fetchBingRssItems(): Promise<RawRepoItem[]> {
   const results: RawRepoItem[] = [];
   await Promise.allSettled(
-    BING_QUERIES.map(async (q) => {
-      const url = `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=RSS&setlang=ar&cc=EG&qft=sortbydate%3d%221%22`;
+    BING_QUERIES.map(async ({ query, categoryHint }) => {
+      const url = `https://www.bing.com/news/search?q=${encodeURIComponent(query)}&format=RSS&setlang=ar&cc=EG&qft=sortbydate%3d%221%22`;
       try {
         const resp = await fetch(url, {
           signal: AbortSignal.timeout(5500),
-          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; EducationNewsBot/1.0)' },
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; NewsPortalBot/1.0)' },
         });
         if (!resp.ok) return;
         const xml = await resp.text();
@@ -592,8 +647,8 @@ async function fetchBingRssItems(): Promise<RawRepoItem[]> {
           const pub = (it.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1] || '').trim();
           const image = (it.match(/<News:Image>([\s\S]*?)<\/News:Image>/)?.[1] || '').replace(/&amp;/g, '&').trim();
           if (!title || !link) continue;
-          if (!isEgyptianSource(source, link)) continue;
-          results.push({ title, source, link, excerpt, pub, image });
+          if (!isAllowedNewsSource(source, link)) continue;
+          results.push({ title, source, link, excerpt, pub, image, categoryHint });
         }
       } catch {
         // Ignore single query failure
@@ -605,7 +660,7 @@ async function fetchBingRssItems(): Promise<RawRepoItem[]> {
 
 function normalizeList(rows: RawRepoItem[]): NormalizedArticle[] {
   const seen = new Set<string>();
-  const out: NormalizedArticle[] = [];
+  const allValid: NormalizedArticle[] = [];
   const cutoffMs = Date.now() - MAX_ARTICLE_AGE_DAYS * 24 * 60 * 60 * 1000;
 
   for (const r of rows) {
@@ -613,9 +668,9 @@ function normalizeList(rows: RawRepoItem[]): NormalizedArticle[] {
     const link = (r.link || '').trim();
     const excerpt = (r.excerpt || '').replace(/\s+/g, ' ').trim().slice(0, 320);
     if (!title || !link) continue;
-    if (!isEgyptianSource(r.source || '', link)) continue;
+    if (!isAllowedNewsSource(r.source || '', link)) continue;
     if (failedArticleUrls.has(link)) continue;
-    if (!isRelevantMoeArticle(title, excerpt)) continue;
+    if (title.length < 14) continue;
 
     let pubDate = '';
     if (r.pub) {
@@ -644,11 +699,11 @@ function normalizeList(rows: RawRepoItem[]): NormalizedArticle[] {
     const bestImage =
       (cachedExt?.leadImage && cachedExt.leadImage.startsWith('https://') ? cachedExt.leadImage : '') || rawImage;
 
-    out.push({
+    allValid.push({
       id,
       title,
-      source: (r.source || 'أخبار التعليم').trim(),
-      category: categorize(title),
+      source: (r.source || 'أخبار اليوم').trim(),
+      category: categorize(title, excerpt, r.categoryHint),
       link,
       excerpt,
       image: bestImage,
@@ -658,8 +713,18 @@ function normalizeList(rows: RawRepoItem[]): NormalizedArticle[] {
     });
   }
 
-  out.sort((a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime());
-  return out.slice(0, 120);
+  // Sort freshest first, then balance per category so every Egyptian, world & education section stays rich
+  allValid.sort((a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime());
+  const catCounts = new Map<string, number>();
+  const balanced: NormalizedArticle[] = [];
+  for (const art of allValid) {
+    const count = catCounts.get(art.category) || 0;
+    if (count >= MAX_PER_CATEGORY) continue;
+    catCounts.set(art.category, count + 1);
+    balanced.push(art);
+    if (balanced.length >= MAX_TOTAL_ARTICLES) break;
+  }
+  return balanced;
 }
 
 function prewarmTopArticles(articles: NormalizedArticle[]) {
@@ -690,7 +755,7 @@ export function readFallbackNews(): NormalizedArticle[] {
     const raw = fs.readFileSync(fallbackPath, 'utf-8');
     const parsed = JSON.parse(raw) as NormalizedArticle[];
     return parsed
-      .filter((item) => isEgyptianSource(item.source || '', item.link) && isRelevantMoeArticle(item.title, item.excerpt))
+      .filter((item) => isAllowedNewsSource(item.source || '', item.link))
       .map((item) => ({ ...item, fullTextReady: true }));
   } catch {
     return [];
@@ -838,6 +903,18 @@ export const ALLOWED_OG_IMAGE_HOST_SUFFIXES = [
   'exactdn.com',
   'filgamaa.com',
   'bing.com',
+  // International Arabic newsroom CDNs
+  'bbci.co.uk',
+  'bbc.com',
+  'aljazeera.net',
+  'skynewsarabia.com',
+  'dw.com',
+  'cnn.com',
+  'rt.com',
+  'rtarabic.com',
+  'russiatoday.com',
+  'independentarabia.com',
+  'static.independent.co.uk',
 ];
 
 export function isAllowedOgImageUrl(rawUrl: string): boolean {

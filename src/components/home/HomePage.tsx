@@ -114,14 +114,30 @@ export function HomePage({
   }, []);
 
   const heroSlides = useMemo(() => {
-    // Prefer full-text-ready or pinned stories first in the front-page carousel
-    const top = [...visibleArticles].sort((a, b) => {
+    const sorted = [...visibleArticles].sort((a, b) => {
       const aP = Boolean(a.isPinned) || pinnedSet.has(a.id);
       const bP = Boolean(b.isPinned) || pinnedSet.has(b.id);
       if (aP !== bP) return aP ? -1 : 1;
       return new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime();
     });
-    return top.slice(0, 5);
+    const picked: NewsArticle[] = [];
+    const usedCats = new Set<string>();
+    for (const art of sorted) {
+      const isPinned = Boolean(art.isPinned) || pinnedSet.has(art.id);
+      if (isPinned || !usedCats.has(art.category)) {
+        picked.push(art);
+        usedCats.add(art.category);
+      }
+      if (picked.length >= 5) break;
+    }
+    if (picked.length < 5) {
+      const usedIds = new Set(picked.map((p) => p.id));
+      for (const art of sorted) {
+        if (!usedIds.has(art.id)) picked.push(art);
+        if (picked.length >= 5) break;
+      }
+    }
+    return picked;
   }, [visibleArticles, pinnedSet]);
 
   const latestRail = useMemo(() => visibleArticles.slice(5, 10), [visibleArticles]);
@@ -692,7 +708,7 @@ export function HomePage({
           {/* Top Egyptian Sources */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3 shadow-sm">
             <h3 className="font-display text-sm font-extrabold text-navy dark:text-white border-b border-slate-100 dark:border-slate-800 pb-3">
-              المصادر المصرية النشطة
+              المصادر المصرية والعالمية النشطة
             </h3>
             <ul className="space-y-2.5 text-xs">
               {topSources.map(([src, count]) => (
