@@ -46,9 +46,11 @@ export function Navbar({
   onNavigate,
   onOpenQuickPublish,
 }: NavbarProps) {
-  const { user, isAdmin, isSigningIn, signInWithGoogle, logout } = useAuth();
+  const { user, profileMeta, isAdmin, isSigningIn, openAuthModal, logout } = useAuth();
   const [accountOpen, setAccountOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const shownName = profileMeta?.displayName || user?.displayName || 'حسابي';
+  const shownContact = profileMeta?.phone || profileMeta?.email || user?.email || '';
 
   const visibleNav = isAdmin
     ? [...NAV_ITEMS, { id: 'admin' as AppPage, label: 'لوحة المالك' }]
@@ -124,7 +126,7 @@ export function Navbar({
           {!user ? (
             <button
               type="button"
-              onClick={signInWithGoogle}
+              onClick={openAuthModal}
               disabled={isSigningIn}
               className="inline-flex items-center gap-2 px-3.5 sm:px-4 h-9 text-xs sm:text-sm font-bold text-white bg-accent rounded-lg hover:bg-accent-dark transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
             >
@@ -141,15 +143,15 @@ export function Navbar({
               {user.photoURL ? (
                 <img
                   src={user.photoURL}
-                  alt={user.displayName || 'حسابي'}
+                  alt={shownName}
                   referrerPolicy="no-referrer"
                   className="w-6 h-6 rounded-full object-cover shrink-0"
                 />
               ) : (
-                <UserIcon className="w-4 h-4 text-slate-300 shrink-0" />
+                <UserIcon className="w-4 h-4 text-gold shrink-0" />
               )}
-              <span className="max-w-[90px] truncate hidden sm:inline">
-                {user.displayName?.split(' ')[0] || 'حسابي'}
+              <span className="max-w-[96px] truncate hidden sm:inline">
+                {shownName.split(' ')[0]}
               </span>
             </button>
           )}
@@ -170,10 +172,12 @@ export function Navbar({
               <div className="fixed inset-0 z-40" onClick={() => setAccountOpen(false)} aria-hidden="true" />
               <div className="absolute left-0 top-12 z-50 w-64 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl p-2 text-right text-slate-900 dark:text-white">
                 <div className="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 mb-1">
-                  <p className="text-sm font-bold truncate">{user.displayName || 'مستخدم'}</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate" dir="ltr">
-                    {user.email}
-                  </p>
+                  <p className="text-sm font-bold truncate">{shownName}</p>
+                  {shownContact && (
+                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate" dir="ltr">
+                      {shownContact}
+                    </p>
+                  )}
                 </div>
 
                 <button

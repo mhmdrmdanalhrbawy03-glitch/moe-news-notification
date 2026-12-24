@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Bookmark, ExternalLink, Search, Trash2 } from 'lucide-react';
+import { Bookmark, BookOpen, Search, Trash2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatRelativeArabic } from '../../lib/newsUtils';
 import { BookmarkItem } from '../../types';
@@ -18,7 +18,7 @@ export function SavedPage({
   onRemoveBookmark,
   onGoExplore,
 }: SavedPageProps) {
-  const { user, signInWithGoogle } = useAuth();
+  const { user, openAuthModal } = useAuth();
   const [q, setQ] = useState('');
 
   const filtered = useMemo(() => {
@@ -42,14 +42,14 @@ export function SavedPage({
           احفظ أخبارك المهمة في حسابك
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-          سجّل الدخول بحساب Google لمزامنة الأخبار التي تحفظها والرجوع إليها في أي وقت ومن أي جهاز.
+          سجّل الدخول بالاسم ورقم الهاتف أو البريد الإلكتروني أو Google لمزامنة الأخبار التي تحفظها والرجوع إليها في أي وقت.
         </p>
         <button
           type="button"
-          onClick={signInWithGoogle}
+          onClick={openAuthModal}
           className="px-6 py-2.5 rounded-lg bg-accent text-white text-sm font-bold hover:bg-accent-dark transition-colors cursor-pointer"
         >
-          تسجيل الدخول بحساب Google
+          تسجيل الدخول
         </button>
       </div>
     );
@@ -129,19 +129,14 @@ export function SavedPage({
                 </div>
               </div>
               <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
-                {item.link ? (
-                  <a
-                    href={item.link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-bold text-navy dark:text-slate-300 hover:text-accent"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>المصدر</span>
-                  </a>
-                ) : (
-                  <span />
-                )}
+                <button
+                  type="button"
+                  onClick={() => onOpenBookmark(item)}
+                  className="inline-flex items-center gap-1 font-bold text-navy dark:text-slate-300 hover:text-accent cursor-pointer"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>قراءة المقال</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => onRemoveBookmark(item.articleId)}

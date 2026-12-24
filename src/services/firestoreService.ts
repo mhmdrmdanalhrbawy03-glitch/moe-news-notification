@@ -306,22 +306,29 @@ export async function fetchAllCommentsForAdmin(): Promise<CommentItem[]> {
   }
 }
 
-export async function addArticleComment(articleId: string, text: string): Promise<string> {
+export async function addArticleComment(
+  articleId: string,
+  text: string,
+  authorNameOverride?: string,
+): Promise<string> {
   const currentUser = auth.currentUser;
   if (!currentUser) throw new Error('يجب تسجيل الدخول أولاً.');
-  if (!currentUser.emailVerified) throw new Error('يجب تأكيد البريد الإلكتروني لإضافة تعليق.');
 
   const cleanText = text.trim().slice(0, SCHEMA_LIMITS.commentMax);
   if (cleanText.length < SCHEMA_LIMITS.commentMin) {
     throw new Error('التعليق قصير جداً.');
   }
+  const displayName = (authorNameOverride || currentUser.displayName || 'قارئ')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.displayNameMax);
+
   const commentId = makeSafeId('cmt');
   const path = `comments/${commentId}`;
   try {
     await setDoc(doc(db, 'comments', commentId), {
       articleId,
       authorId: currentUser.uid,
-      authorName: (currentUser.displayName || 'قارئ').slice(0, SCHEMA_LIMITS.displayNameMax),
+      authorName: displayName || 'قارئ',
       authorPhoto: isSafeHttpOrAssetUrl(currentUser.photoURL || '')
         ? (currentUser.photoURL || '').slice(0, SCHEMA_LIMITS.photoUrlMax)
         : '',

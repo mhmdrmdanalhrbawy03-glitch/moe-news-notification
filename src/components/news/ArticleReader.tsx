@@ -3,7 +3,6 @@ import {
   Bookmark,
   CheckCircle2,
   Clock,
-  ExternalLink,
   FileText,
   MessageSquare,
   Pause,
@@ -54,7 +53,7 @@ export function ArticleReader({
   onSelectRelated,
   onClose,
 }: ArticleReaderProps) {
-  const { user, isAdmin, signInWithGoogle } = useAuth();
+  const { user, profileMeta, isAdmin, openAuthModal } = useAuth();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>('md');
@@ -268,7 +267,7 @@ export function ArticleReader({
     setSubmitting(true);
     setCommentFeedback(null);
     try {
-      await addArticleComment(article.id, commentText);
+      await addArticleComment(article.id, commentText, profileMeta?.displayName);
       void adjustCommentCounter(1);
       setCommentText('');
       const refreshed = await fetchArticleComments(article.id, isAdmin);
@@ -490,17 +489,10 @@ export function ArticleReader({
                     <span>{isBookmarked ? 'محفوظ' : 'حفظ الخبر'}</span>
                   </button>
 
-                  {article.link && (
-                    <a
-                      href={article.link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg bg-slate-100 dark:bg-slate-800 text-navy dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-                    >
-                      <span>المصدر الأصلي</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
-                  )}
+                  <span className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-900">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    قراءة كاملة داخل الموقع
+                  </span>
                 </div>
 
                 <ShareButtons
@@ -553,62 +545,57 @@ export function ArticleReader({
                 </div>
               ) : paragraphs.length > 0 ? (
                 <div className={`space-y-5 text-slate-800 dark:text-slate-100 font-normal ${activeScaleClass}`}>
-                  {paragraphs.map((p, idx) => (
-                    <p key={idx} className={idx === 0 ? 'editorial-dropcap font-medium' : ''}>
-                      {p}
-                    </p>
-                  ))}
+                  {paragraphs.map((p, idx) => {
+                    const inlineImg =
+                      extracted?.images && extracted.images.length > 0 && idx > 0 && idx % 3 === 0
+                        ? extracted.images[Math.floor(idx / 3) - 1]
+                        : null;
+                    return (
+                      <React.Fragment key={idx}>
+                        <p className={idx === 0 ? 'editorial-dropcap font-medium' : ''}>{p}</p>
+                        {inlineImg && (
+                          <figure className="my-6 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800">
+                            <img
+                              src={inlineImg}
+                              alt={`صورة من داخل الخبر — ${article.source}`}
+                              loading="lazy"
+                              className="w-full max-h-[420px] object-cover"
+                            />
+                          </figure>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="text-slate-500 dark:text-slate-400">
-                  يمكنك متابعة كامل تفاصيل الخبر عبر رابط المصدر الأصلي أعلاه.
+                  جاري تحديث تفاصيل هذا الخبر من المصدر.
                 </p>
               )}
 
-              {/* Helpful fallback if publisher blocked direct extraction (Cloudflare) */}
-              {!extracting && !article.isCustom && !isFullArticleShown && (
-                <div className="mt-6 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-5 space-y-4 no-print">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="text-xs sm:text-sm font-bold text-navy dark:text-white">
-                      موقع «{article.source}» يحمي نصه الكامل بتصفح مباشر — يمكنك قراءة التفاصيل الكاملة من المصدر أو تصفح تغطية كاملة لنفس الموضوع أدناه.
-                    </p>
-                    {article.link && (
-                      <a
-                        href={article.link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent text-white text-xs font-bold hover:bg-accent-dark transition-colors shrink-0"
+              {/* Related full-text coverage inside the portal when an older item has short text */}
+              {!extracting && !article.isCustom && !isFullArticleShown && fullTextAlternative.length > 0 && (
+                <div className="mt-6 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-5 space-y-3 no-print">
+                  <p className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400">
+                    تغطيات مفصلة أخرى داخل الموقع لنفس الموضوع:
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {fullTextAlternative.map((alt) => (
+                      <button
+                        key={alt.id}
+                        type="button"
+                        onClick={() => onSelectRelated(alt)}
+                        className="text-right p-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-emerald-600 cursor-pointer transition-colors space-y-1"
                       >
-                        <span>قراءة في {article.source}</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    )}
+                        <p className="text-xs font-bold text-navy dark:text-white line-clamp-2">
+                          {alt.title}
+                        </p>
+                        <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                          {alt.source} · مقال كامل
+                        </p>
+                      </button>
+                    ))}
                   </div>
-
-                  {fullTextAlternative.length > 0 && (
-                    <div className="pt-3 border-t border-slate-200 dark:border-slate-700 space-y-2">
-                      <p className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400">
-                        تغطيات بنص كامل داخل الموقع لنفس القسم والموضوع:
-                      </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        {fullTextAlternative.map((alt) => (
-                          <button
-                            key={alt.id}
-                            type="button"
-                            onClick={() => onSelectRelated(alt)}
-                            className="text-right p-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-emerald-600 cursor-pointer transition-colors space-y-1"
-                          >
-                            <p className="text-xs font-bold text-navy dark:text-white line-clamp-2">
-                              {alt.title}
-                            </p>
-                            <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                              {alt.source} · مقال كامل
-                            </p>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </div>
               )}
             </div>
@@ -694,11 +681,11 @@ export function ArticleReader({
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-3 py-3.5 px-4 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700">
                   <p className="text-sm text-slate-600 dark:text-slate-300">
-                    سجّل الدخول بحساب Google لإضافة تعليق أو حفظ الخبر.
+                    سجّل الدخول بالاسم ورقم الهاتف أو البريد أو Google لإضافة تعليق أو حفظ الخبر.
                   </p>
                   <button
                     type="button"
-                    onClick={signInWithGoogle}
+                    onClick={openAuthModal}
                     className="px-4 py-2 text-xs font-bold text-white bg-accent rounded-lg hover:bg-accent-dark cursor-pointer"
                   >
                     تسجيل الدخول

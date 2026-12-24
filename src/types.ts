@@ -60,6 +60,7 @@ export interface ExtractedArticle {
   url: string;
   body: string;
   paragraphs: string[];
+  images?: string[];
   highlights: string[];
   author: string;
   leadImage: string;

@@ -116,11 +116,12 @@ service cloud.firestore {
 
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'photoURL', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'phone', 'updatedAt'])
         && isValidId(data.uid)
         && data.uid == userId
         && isBoundedString(data.displayName, 0, 120)
         && isBoundedString(data.email, 0, 180)
+        && (!('phone' in data) || isBoundedString(data.phone, 0, 24))
         && isValidOptionalUrl(data.photoURL, 600)
         && data.updatedAt == request.time;
     }
@@ -252,24 +253,24 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
-      allow create: if isVerified() && isValidId(userId) && isOwner(userId)
+      allow create: if isSignedIn() && isValidId(userId) && isOwner(userId)
         && isValidUserProfile(incoming(), userId);
-      allow update: if isVerified() && isValidId(userId) && isOwner(userId)
+      allow update: if isSignedIn() && isValidId(userId) && isOwner(userId)
         && isValidUserProfile(incoming(), userId)
         && incoming().uid == existing().uid
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt']);
-      allow delete: if isVerified() && isValidId(userId) && (isOwner(userId) || isAdmin());
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'phone', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
 
       // ---------- /users/{userId}/bookmarks/{articleId} ----------
       match /bookmarks/{articleId} {
         allow get: if isValidId(userId) && isValidId(articleId) && (isOwner(userId) || isAdmin());
         allow list: if isOwner(userId) || isAdmin();
-        allow create: if isVerified() && isValidId(userId) && isValidId(articleId)
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(articleId)
           && isOwner(userId)
           && isValidBookmark(incoming(), userId, articleId)
           && incoming().createdAt == request.time;
         allow update: if false;
-        allow delete: if isVerified() && isValidId(userId) && isValidId(articleId)
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(articleId)
           && (isOwner(userId) || isAdmin());
       }
     }
@@ -278,7 +279,7 @@ service cloud.firestore {
     match /comments/{commentId} {
       allow get: if isValidId(commentId) && (existing().status == 'visible' || isAdmin());
       allow list: if resource.data.status == 'visible' || isAdmin();
-      allow create: if isVerified() && isValidId(commentId)
+      allow create: if isSignedIn() && isValidId(commentId)
         && isValidComment(incoming())
         && incoming().authorId == request.auth.uid
         && incoming().status == 'visible'
@@ -289,7 +290,7 @@ service cloud.firestore {
         && incoming().authorId == existing().authorId
         && incoming().createdAt == existing().createdAt
         && (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status']));
-      allow delete: if isVerified() && isValidId(commentId)
+      allow delete: if isSignedIn() && isValidId(commentId)
         && (existing().authorId == request.auth.uid || isAdmin());
     }
 

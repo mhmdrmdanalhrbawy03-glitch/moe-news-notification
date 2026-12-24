@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { AuthModal } from './components/AuthModal';
 import { HomePage } from './components/home/HomePage';
 import { BreakingBar } from './components/layout/BreakingBar';
 import { Footer } from './components/layout/Footer';
@@ -37,7 +38,7 @@ const READ_NOTIF_KEY = 'moe-news-last-read-notif';
 const THEME_KEY = 'moe-news-theme';
 
 export default function App() {
-  const { user, authReady, isAdmin, authError, signInWithGoogle, clearAuthError } = useAuth();
+  const { user, authReady, isAdmin, authError, openAuthModal, clearAuthError } = useAuth();
 
   const [dark, setDark] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -134,10 +135,10 @@ export default function App() {
     void recordSiteVisit();
     loadLiveFeed(false);
     loadFirestorePublic();
-    // Auto-sync live news from Egyptian sources every 3 minutes
+    // Auto-sync live news from Egyptian sources every 2 minutes
     const interval = setInterval(() => {
       loadLiveFeed(true, true);
-    }, 180000);
+    }, 120000);
     return () => clearInterval(interval);
   }, [loadLiveFeed, loadFirestorePublic]);
 
@@ -255,7 +256,7 @@ export default function App() {
   const handleToggleBookmark = useCallback(
     async (article: NewsArticle) => {
       if (!user) {
-        await signInWithGoogle();
+        openAuthModal();
         return;
       }
       if (bookmarkedIdSet.has(article.id)) {
@@ -291,7 +292,7 @@ export default function App() {
         }
       }
     },
-    [user, bookmarkedIdSet, signInWithGoogle, showToast],
+    [user, bookmarkedIdSet, openAuthModal, showToast],
   );
 
   const handleRemoveBookmark = useCallback(
@@ -337,10 +338,6 @@ export default function App() {
           handleOpenArticle(found);
           return;
         }
-      }
-      if (item.link) {
-        window.open(item.link, '_blank', 'noopener,noreferrer');
-        return;
       }
       handleNavigate('explore', 'all', item.title.split(' ').slice(0, 3).join(' '));
     },
@@ -491,6 +488,8 @@ export default function App() {
           loadFirestorePublic();
         }}
       />
+
+      <AuthModal />
 
       {toast && (
         <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs sm:text-sm font-bold shadow-2xl max-w-[90vw] truncate">

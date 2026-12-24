@@ -11,40 +11,56 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const REPO_NEWS_URL = 'https://raw.githubusercontent.com/alherbawy550-a11y/moe-news/main/news.json';
-const CACHE_TTL_MS = 5 * 60 * 1000;
-const ARTICLE_CACHE_TTL_MS = 60 * 60 * 1000;
-const ARTICLE_CACHE_MAX = 250;
+const CACHE_TTL_MS = 3 * 60 * 1000;
+const ARTICLE_CACHE_TTL_MS = 2 * 60 * 60 * 1000;
+const ARTICLE_CACHE_MAX = 300;
 
+// Broad Bing News RSS queries focused on complete readable Egyptian education sources
 const BING_QUERIES = [
   'وزارة التربية والتعليم مصر',
   'وزير التربية والتعليم مصر',
   'الثانوية العامة البكالوريا مصر',
   'امتحانات نصف العام مصر',
   'مسابقة المعلمين وزارة التعليم',
+  'الشهادة الإعدادية جدول الامتحانات مصر',
+  'نتيجة امتحانات مصر التعليم',
   'وزارة التربية والتعليم site:youm7.com OR site:masrawy.com OR site:elbalad.news',
   'التعليم امتحانات site:dostor.org OR site:vetogate.com OR site:cairo24.com OR site:shorouknews.com',
+  'معلمين مدارس مصروفات site:kashqol.com OR site:egypttelegraph.com OR site:filgamaa.com',
 ];
 
+// Direct publisher RSS feeds verified live (UTF-8 Arabic XML)
+const DIRECT_RSS_FEEDS: Array<{ source: string; url: string }> = [
+  { source: 'صدى البلد', url: 'https://www.elbalad.news/rss.aspx?id=1' },
+  { source: 'مصراوي', url: 'https://www.masrawy.com/rss/feed/25/rss.aspx' },
+  { source: 'فيتو', url: 'https://www.vetogate.com/rss.aspx' },
+];
+
+const EDUCATION_KEYWORDS =
+  /التربية والتعليم|وزير التعليم|التعليم الفني|الثانوية العامة|البكالوريا|الشهادة الإعدادية|المعلمين|مسابقة.*معلم|المدارس|مدرسة|الامتحانات|امتحان|مصروفات.*مدرس|طلاب.*ثانوي|أولى ثانوي|رياض الأطفال|التعليم العالي|جامعة القاهرة|جامعة الأزهر|الأزهر الشريف|تظلمات|نتيجة|منهج|المناهج|الفصل الدراسي|إجازة نصف العام|الكتب المدرسية|STEM/;
+
 const EG_SOURCES = [
-  'المصري اليوم', 'اليوم السابع', 'صدى البلد', 'الوطن', 'القاهرة 24', 'مصراوي', 'مبتدا',
-  'الشروق', 'الوفد', 'الدستور', 'أخبار اليوم', 'تحيا مصر', 'فيتو', 'كشكول', 'السبورة',
-  'صوت الأمة', 'الهيئة الوطنية للإعلام', 'البوابة نيوز', 'المال', 'البورصة', 'النهار',
+  'اليوم السابع', 'صدى البلد', 'القاهرة 24', 'مصراوي', 'الشروق', 'الدستور',
+  'تحيا مصر', 'فيتو', 'كشكول', 'السبورة', 'صوت الأمة', 'البوابة نيوز',
+  'المال', 'البورصة', 'النهار', 'الهيئة الوطنية للإعلام',
 ];
 
 const EG_DOMAINS = [
-  'youm7.com', 'almasryalyoum.com', 'elbalad.news', 'elwatannews.com', 'cairo24.com',
-  'masrawy.com', 'mobtada.com', 'shorouknews.com', 'alwafd.news', 'dostor.org',
-  'akhbarelyom.com', 'tahiamasr.com', 'vetogate.com', 'soutalomma.com', 'maspero.eg',
-  'egypttelegraph.com', 'kashqol.com', 'filgamaa.com', 'youlyou.com', 'alsbbora.info',
-  'albawabhnews.com', 'almalnews.com', 'elghad.news',
+  'youm7.com', 'elbalad.news', 'cairo24.com', 'masrawy.com', 'shorouknews.com',
+  'dostor.org', 'tahiamasr.com', 'vetogate.com', 'soutalomma.com', 'maspero.eg',
+  'egypttelegraph.com', 'kashqol.com', 'filgamaa.com', 'youlyou.com',
+  'alsbbora.info', 'albawabhnews.com', 'almalnews.com',
 ];
 
-// Publishers verified to serve full article HTML directly without Cloudflare JS challenge
-const FULL_TEXT_DOMAINS = [
-  'youm7.com', 'masrawy.com', 'elbalad.news', 'dostor.org', 'vetogate.com',
-  'shorouknews.com', 'cairo24.com', 'kashqol.com', 'egypttelegraph.com',
-  'filgamaa.com', 'youlyou.com', 'albawabhnews.com', 'almalnews.com',
-  'soutalomma.com', 'tahiamasr.com', 'alsbbora.info',
+// Domains known to block automated fetching with Cloudflare JS challenges
+// Excluded from main feed so every story opens in FULL directly inside the site!
+const BLOCKED_CLOUDFLARE_DOMAINS = [
+  'almasryalyoum.com',
+  'elwatannews.com',
+  'alwafd.news',
+  'akhbarelyom.com',
+  'mobtada.com',
+  'elghad.news',
 ];
 
 interface RawRepoItem {
@@ -66,13 +82,14 @@ export interface NormalizedArticle {
   image: string;
   pubDate: string;
   isCustom: boolean;
-  fullTextReady?: boolean;
+  fullTextReady: boolean;
 }
 
 interface ExtractedArticlePayload {
   url: string;
   body: string;
   paragraphs: string[];
+  images: string[];
   highlights: string[];
   author: string;
   leadImage: string;
@@ -86,9 +103,9 @@ const CATS: Array<[string, string[]]> = [
   ['امتحانات', ['امتحان', 'امتحانات', 'نتيجة', 'نتائج', 'جدول', 'لجان', 'تصحيح', 'الفرصة الثانية', 'درجات', 'التظلم', 'تظلمات']],
   ['المعلمون والوظائف', ['معلم', 'معلمين', 'المعلمين', 'مسابقة', 'تعيين', 'وظائف', 'تثبيت', 'مساعد', 'كادر', 'الأزهر', 'معلمات']],
   ['البكالوريا والثانوية', ['بكالوريا', 'الثانوية', 'ثانوي', 'ثانوى', 'الإعدادية', 'اعدادية', 'الشهادة', 'اولى ثانوي', 'أولى ثانوي']],
-  ['مدارس ومصروفات', ['مدارس', 'مدرسة', 'مصروفات', 'خاصة', 'دولية', 'رياض أطفال', 'كتب', 'التحويل', 'فصل دراسي', 'تغذية']],
+  ['مدارس ومصروفات', ['مدارس', 'مدرسة', 'مصروفات', 'خاصة', 'دولية', 'رياض أطفال', 'كتب', 'التحويل', 'فصل دراسي', 'تغذية', 'إجازة']],
   ['قرارات وبيانات', ['قرار', 'قرارات', 'بيان', 'تعليمات', 'وزير', 'الوزارة', 'رسميا', 'رسمياً', 'عاجل']],
-  ['أنشطة وفعاليات', ['فعاليات', 'احتفالية', 'ملتقى', 'تكريم', 'معرض', 'مسابقة أوائل', 'إذاعة', 'ورشة', 'ندوة', 'أولمبياد']],
+  ['أنشطة وفعاليات', ['فعاليات', 'احتفالية', 'ملتقى', 'تكريم', 'معرض', 'مسابقة أوائل', 'إذاعة', 'ورشة', 'ندوة', 'أولمبياد', 'جامعة']],
 ];
 
 const NON_EG = /قطر|السعودية|الكويت|الإمارات|الأردن|عمان|البحرين|تونس|الجزائر|المغرب|ليبيا|العراق|اليمن|لبنان/;
@@ -101,7 +118,7 @@ const NOISE_PATTERNS = [
   /للاشتراك في/,
   /شارك\s*(الخبر|المقال)/,
   /انضم لقناتنا/,
-  /تيليجرام|واتساب|فيسبوك|تويتر|إنستجرام|تيك توك/,
+  /تيليجرام|واتساب|فيسبوك|تويتر|إنستجرام|تيك توك|واتس اب/,
   /^المزيد من/,
   /^قد يهمك/,
   /^موضوعات متعلقة/,
@@ -118,35 +135,40 @@ function categorize(title: string): string {
 
 function decodeHtml(s: string): string {
   return s
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&apos;/g, "'")
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function normalizeImage(url: string): string {
   if (!url) return '';
   let clean = url.trim().replace(/^http:\/\//i, 'https://');
+  if (!/^https:\/\//i.test(clean)) return '';
   if (clean.includes('bing.com/th')) {
     clean = clean.replace(/&(w|h|c|rs|qlt)=\d+/g, '') + '&w=1200&h=675&c=7&rs=1';
   }
   return clean;
 }
 
+function isBlockedCloudflare(link: string): boolean {
+  const lower = link.toLowerCase();
+  return BLOCKED_CLOUDFLARE_DOMAINS.some((d) => lower.includes(d));
+}
+
 function isEgyptianSource(source: string, link: string): boolean {
+  if (isBlockedCloudflare(link)) return false;
   const lower = link.toLowerCase();
   return (
     EG_SOURCES.some((s) => source.includes(s)) ||
     EG_DOMAINS.some((d) => lower.includes(d))
   );
-}
-
-function isFullTextFriendly(link: string): boolean {
-  const lower = link.toLowerCase();
-  return FULL_TEXT_DOMAINS.some((d) => lower.includes(d));
 }
 
 function isAllowedArticleUrl(rawUrl: string): boolean {
@@ -158,7 +180,6 @@ function isAllowedArticleUrl(rawUrl: string): boolean {
   }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
   const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
-  // Block localhost / IP literals (SSRF guard)
   if (
     host === 'localhost' ||
     host.endsWith('.local') ||
@@ -167,7 +188,6 @@ function isAllowedArticleUrl(rawUrl: string): boolean {
   ) {
     return false;
   }
-  // Allow if matches Egyptian domains or exact link present in cached/fallback feed
   if (EG_DOMAINS.some((d) => host === d || host.endsWith('.' + d))) return true;
   if (cachedNews?.data.some((a) => a.link === rawUrl)) return true;
   return false;
@@ -177,7 +197,6 @@ function splitLongParagraph(text: string): string[] {
   const cleaned = text.replace(/\s+/g, ' ').trim();
   if (cleaned.length <= 420) return [cleaned];
 
-  // Split nicely on Arabic/standard sentence boundaries
   const sentences = cleaned.split(/(?<=[.؟!])\s+/).filter((s) => s.trim().length > 12);
   if (sentences.length <= 2) return [cleaned];
 
@@ -230,10 +249,9 @@ function cleanParagraphList(rawLines: string[]): string[] {
       .replace(/\s+/g, ' ')
       .trim();
 
-    if (cleaned.length < 32) continue;
+    if (cleaned.length < 30) continue;
     if (NOISE_PATTERNS.some((re) => re.test(cleaned))) continue;
 
-    // Split overly long walls of text into readable paragraphs
     for (const part of splitLongParagraph(cleaned)) {
       const key = part.slice(0, 60);
       if (part.length < 28 || seen.has(key)) continue;
@@ -256,6 +274,7 @@ async function extractFullArticle(url: string): Promise<ExtractedArticlePayload>
     url,
     body: '',
     paragraphs: [],
+    images: [],
     highlights: [],
     author: '',
     leadImage: '',
@@ -281,14 +300,12 @@ async function extractFullArticle(url: string): Promise<ExtractedArticlePayload>
     const html = await resp.text();
     if (!html || html.length < 1500) return emptyResult;
 
-    // Detect Cloudflare challenge page quickly
     if (/Just a moment\.\.\.|cf-browser-verification|Attention Required! \| Cloudflare/i.test(html.slice(0, 3000))) {
       return emptyResult;
     }
 
     const $ = cheerio.load(html);
 
-    // Grab lead metadata BEFORE stripping scripts/tags
     const metaImage =
       $('meta[property="og:image"]').attr('content') ||
       $('meta[name="twitter:image"]').attr('content') ||
@@ -327,11 +344,12 @@ async function extractFullArticle(url: string): Promise<ExtractedArticlePayload>
           }
         }
       } catch {
-        // Ignore malformed JSON-LD blocks
+        // Ignore malformed JSON-LD
       }
     });
 
-    // Remove noise elements for DOM extraction
+    const leadImage = normalizeImage(ldImage || metaImage || '');
+
     $(
       'script, style, nav, footer, header, aside, iframe, noscript, form, button, svg, ' +
         '.share, .shared, .social, .related, .related-news, .more-news, .ads, .ad, .advertisement, ' +
@@ -363,6 +381,7 @@ async function extractFullArticle(url: string): Promise<ExtractedArticlePayload>
 
     let bestDomLines: string[] = [];
     let bestDomLen = 0;
+    let bestImages: string[] = [];
 
     for (const sel of selectors) {
       const container = $(sel).first();
@@ -379,14 +398,30 @@ async function extractFullArticle(url: string): Promise<ExtractedArticlePayload>
       if (totalLen > bestDomLen) {
         bestDomLen = totalLen;
         bestDomLines = cleaned;
+
+        // Collect clean inline editorial photos inside the article container
+        const imgSet = new Set<string>();
+        container.find('img').each((_, imgEl) => {
+          const src =
+            $(imgEl).attr('data-src') ||
+            $(imgEl).attr('data-original') ||
+            $(imgEl).attr('src') ||
+            '';
+          const normalized = normalizeImage(src);
+          if (
+            normalized &&
+            normalized !== leadImage &&
+            !/logo|icon|avatar|sprite|badge|ads|banner|svg|pixel|1x1|default|placeholder/i.test(normalized)
+          ) {
+            imgSet.add(normalized);
+          }
+        });
+        bestImages = Array.from(imgSet).slice(0, 4);
       }
     }
 
-    const ldParagraphs = ldBody
-      ? cleanParagraphList(ldBody.split(/\n+|\r\n+/))
-      : [];
+    const ldParagraphs = ldBody ? cleanParagraphList(ldBody.split(/\n+|\r\n+/)) : [];
 
-    // Pick whichever source produced the richer clean multi-paragraph Arabic article
     const chosenParagraphs =
       bestDomLen >= ldParagraphs.join(' ').length * 0.85 && bestDomLines.length >= 2
         ? bestDomLines
@@ -397,15 +432,16 @@ async function extractFullArticle(url: string): Promise<ExtractedArticlePayload>
     const fullBody = chosenParagraphs.join('\n\n');
     const wordCount = fullBody.split(/\s+/).filter(Boolean).length;
     const readingMinutes = Math.max(1, Math.ceil(wordCount / 180));
-    const fullAvailable = fullBody.length >= 200;
+    const fullAvailable = fullBody.length >= 180;
 
     const result: ExtractedArticlePayload = {
       url,
       body: fullBody,
       paragraphs: chosenParagraphs,
+      images: bestImages,
       highlights: fullAvailable ? extractHighlights(chosenParagraphs) : [],
       author: (ldAuthor || metaAuthor || '').trim().slice(0, 80),
-      leadImage: normalizeImage(ldImage || metaImage || ''),
+      leadImage,
       wordCount,
       readingMinutes,
       fullAvailable,
@@ -427,39 +463,71 @@ async function extractFullArticle(url: string): Promise<ExtractedArticlePayload>
   }
 }
 
+async function fetchDirectPublisherRss(): Promise<RawRepoItem[]> {
+  const results: RawRepoItem[] = [];
+  await Promise.allSettled(
+    DIRECT_RSS_FEEDS.map(async ({ source, url }) => {
+      try {
+        const resp = await fetch(url, {
+          signal: AbortSignal.timeout(6000),
+          headers: { 'User-Agent': 'Mozilla/5.0 Chrome/126.0.0.0' },
+        });
+        if (!resp.ok) return;
+        const xml = await resp.text();
+        const items = xml.match(/<item>[\s\S]*?<\/item>/gi) || [];
+        for (const it of items) {
+          const title = decodeHtml(it.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || '');
+          const linkRaw = (it.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim();
+          const descRaw = it.match(/<description>([\s\S]*?)<\/description>/i)?.[1] || '';
+          const pub = (it.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1] || '').trim();
+          const mediaUrl =
+            it.match(/<media:content[^>]+url=["']([^"']+)["']/i)?.[1] ||
+            it.match(/<enclosure[^>]+url=["']([^"']+)["']/i)?.[1] ||
+            descRaw.match(/<img[^>]+src=["']([^"']+)["']/i)?.[1] ||
+            '';
+          const excerpt = decodeHtml(descRaw).slice(0, 320);
+
+          if (!title || !linkRaw) continue;
+          // Keep only education-related stories from general publisher feeds
+          if (!EDUCATION_KEYWORDS.test(title + ' ' + excerpt)) continue;
+          results.push({ title, source, link: linkRaw, excerpt, pub, image: mediaUrl });
+        }
+      } catch {
+        // Skip unreachable feed
+      }
+    }),
+  );
+  return results;
+}
+
 async function fetchBingRssItems(): Promise<RawRepoItem[]> {
   const results: RawRepoItem[] = [];
   await Promise.allSettled(
     BING_QUERIES.map(async (q) => {
       const url = `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=RSS&setlang=ar&cc=EG&qft=sortbydate%3d%221%22`;
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5500);
       try {
         const resp = await fetch(url, {
-          signal: controller.signal,
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (compatible; EducationNewsBot/1.0)',
-          },
+          signal: AbortSignal.timeout(5500),
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; EducationNewsBot/1.0)' },
         });
-        clearTimeout(timer);
         if (!resp.ok) return;
         const xml = await resp.text();
         const items = xml.match(/<item>[\s\S]*?<\/item>/g) || [];
         for (const it of items) {
-          const title = decodeHtml((it.match(/<title>([\s\S]*?)<\/title>/)?.[1] || '').trim());
-          const source = decodeHtml((it.match(/<News:Source>([\s\S]*?)<\/News:Source>/)?.[1] || '').trim());
-          const rawLink = decodeHtml((it.match(/<link>([\s\S]*?)<\/link>/)?.[1] || '').trim());
+          const title = decodeHtml(it.match(/<title>([\s\S]*?)<\/title>/)?.[1] || '');
+          const source = decodeHtml(it.match(/<News:Source>([\s\S]*?)<\/News:Source>/)?.[1] || '');
+          const rawLink = (it.match(/<link>([\s\S]*?)<\/link>/)?.[1] || '').replace(/&amp;/g, '&').trim();
           const realMatch = rawLink.match(/[?&]url=([^&]+)/);
           const link = realMatch ? decodeURIComponent(realMatch[1]) : rawLink;
-          const excerpt = decodeHtml((it.match(/<description>([\s\S]*?)<\/description>/)?.[1] || '').trim());
+          const excerpt = decodeHtml(it.match(/<description>([\s\S]*?)<\/description>/)?.[1] || '');
           const pub = (it.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1] || '').trim();
-          const image = decodeHtml((it.match(/<News:Image>([\s\S]*?)<\/News:Image>/)?.[1] || '').trim());
+          const image = (it.match(/<News:Image>([\s\S]*?)<\/News:Image>/)?.[1] || '').replace(/&amp;/g, '&').trim();
           if (!title || !link) continue;
           if (!isEgyptianSource(source, link)) continue;
           results.push({ title, source, link, excerpt, pub, image });
         }
       } catch {
-        clearTimeout(timer);
+        // Ignore single query failure
       }
     }),
   );
@@ -474,6 +542,8 @@ function normalizeList(rows: RawRepoItem[]): NormalizedArticle[] {
     const title = (r.title || '').trim();
     const link = (r.link || '').trim();
     if (!title || !link) continue;
+    // Skip Cloudflare-blocked domains so every article opens in FULL directly inside the site
+    if (isBlockedCloudflare(link)) continue;
     if (BLOCK.test(title)) continue;
     if (NON_EG.test(title) && !/مصر|القاهرة|الجيزة|الإسكندرية|الأزهر/.test(title)) continue;
 
@@ -498,35 +568,34 @@ function normalizeList(rows: RawRepoItem[]): NormalizedArticle[] {
       image: normalizeImage(r.image || ''),
       pubDate,
       isCustom: false,
-      fullTextReady: isFullTextFriendly(link),
+      fullTextReady: true,
     });
   }
 
-  // Sort primarily by recency, keeping full-text-ready articles slightly favored within the same 6-hour window
-  out.sort((a, b) => {
-    const ta = new Date(a.pubDate).getTime();
-    const tb = new Date(b.pubDate).getTime();
-    const dayBucketA = Math.floor(ta / (6 * 3600 * 1000));
-    const dayBucketB = Math.floor(tb / (6 * 3600 * 1000));
-    if (dayBucketA === dayBucketB && Boolean(a.fullTextReady) !== Boolean(b.fullTextReady)) {
-      return a.fullTextReady ? -1 : 1;
-    }
-    return tb - ta;
-  });
+  out.sort((a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime());
   return out.slice(0, 120);
 }
 
 let cachedNews: { data: NormalizedArticle[]; fetchedAt: number; origin: 'live' | 'fallback' } | null = null;
+let prewarming = false;
+
+function prewarmTopArticles(articles: NormalizedArticle[]) {
+  if (prewarming) return;
+  prewarming = true;
+  const targets = articles.slice(0, 12).filter((a) => !articleCache.has(a.link));
+  Promise.allSettled(targets.map((a) => extractFullArticle(a.link))).finally(() => {
+    prewarming = false;
+  });
+}
 
 function readFallbackNews(): NormalizedArticle[] {
   try {
     const fallbackPath = path.join(__dirname, 'src', 'data', 'initialNews.json');
     const raw = fs.readFileSync(fallbackPath, 'utf-8');
     const parsed = JSON.parse(raw) as NormalizedArticle[];
-    return parsed.map((item) => ({
-      ...item,
-      fullTextReady: isFullTextFriendly(item.link),
-    }));
+    return parsed
+      .filter((item) => !isBlockedCloudflare(item.link))
+      .map((item) => ({ ...item, fullTextReady: true }));
   } catch {
     return [];
   }
@@ -541,11 +610,12 @@ async function fetchLiveNews(forceRefresh = false) {
   const combined: RawRepoItem[] = [];
 
   try {
-    const [bingItems, repoRes] = await Promise.all([
+    const [bingItems, directRssItems, repoRes] = await Promise.all([
       fetchBingRssItems(),
+      fetchDirectPublisherRss(),
       fetch(REPO_NEWS_URL, { headers: { Accept: 'application/json' } }).catch(() => null),
     ]);
-    combined.push(...bingItems);
+    combined.push(...directRssItems, ...bingItems);
 
     if (repoRes && repoRes.ok) {
       const rows = (await repoRes.json()) as RawRepoItem[];
@@ -554,14 +624,18 @@ async function fetchLiveNews(forceRefresh = false) {
 
     if (combined.length > 0) {
       const normalized = normalizeList(combined);
-      cachedNews = { data: normalized, fetchedAt: now, origin: 'live' };
-      return cachedNews;
+      if (normalized.length > 0) {
+        cachedNews = { data: normalized, fetchedAt: now, origin: 'live' };
+        prewarmTopArticles(normalized);
+        return cachedNews;
+      }
     }
-    throw new Error('No upstream items returned');
+    throw new Error('No readable upstream items returned');
   } catch (err) {
     console.warn('Live auto-sync warning, serving fallback snapshot:', err instanceof Error ? err.message : err);
     const fallback = readFallbackNews();
     cachedNews = { data: fallback, fetchedAt: now, origin: 'fallback' };
+    prewarmTopArticles(fallback);
     return cachedNews;
   }
 }
@@ -607,6 +681,7 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`moe-news server running at http://localhost:${PORT}`);
+    void fetchLiveNews(true);
   });
 }
 
