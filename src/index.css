@@ -4,10 +4,11 @@
 @theme {
   --font-display: "Alexandria", "IBM Plex Sans Arabic", system-ui, sans-serif;
   --font-sans: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
-  --color-navy: #0b192c;
-  --color-navy-light: #152a47;
+  --color-navy: #071426;
+  --color-navy-light: #10233d;
   --color-accent: #c8102e;
   --color-accent-dark: #9e0b22;
+  --color-gold: #c9971c;
 }
 
 @layer base {
@@ -40,6 +41,13 @@
   scrollbar-width: none;
 }
 
+.editorial-dropcap::first-letter {
+  font-family: var(--font-display);
+  font-weight: 800;
+  color: var(--color-accent);
+  font-size: 1.35em;
+}
+
 @keyframes fadeInSlide {
   from {
     opacity: 0;
@@ -55,8 +63,30 @@
   animation: fadeInSlide 0.3s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, rgba(148,163,184,0.14) 25%, rgba(148,163,184,0.28) 50%, rgba(148,163,184,0.14) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite linear;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-slide-in {
+  .animate-slide-in,
+  .skeleton-shimmer {
     animation: none;
+  }
+}
+
+@media print {
+  header, footer, nav, .no-print {
+    display: none !important;
   }
 }

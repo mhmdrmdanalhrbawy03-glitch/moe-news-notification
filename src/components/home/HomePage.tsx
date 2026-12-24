@@ -1,13 +1,12 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   ChevronLeft,
-  Moon,
+  FileText,
   Plus,
   RefreshCw,
   Search,
   ShieldCheck,
-  Sun,
 } from 'lucide-react';
 import { AppPage, getCategoryColor, QUICK_TOPICS } from '../../lib/categoryMeta';
 import {
@@ -19,6 +18,7 @@ import { NEWS_CATEGORIES, NewsArticle, NotificationItem } from '../../types';
 import { HeroCarousel } from '../HeroCarousel';
 import { NewsCard } from '../news/NewsCard';
 import { NewsImage } from '../NewsImage';
+import { AcademicMilestonesBar } from './AcademicMilestonesBar';
 
 interface HomePageProps {
   visibleArticles: NewsArticle[];
@@ -27,11 +27,10 @@ interface HomePageProps {
   notifications: NotificationItem[];
   unreadNotifCount: number;
   isAdmin: boolean;
-  dark: boolean;
   refreshing: boolean;
   lastSyncedAt?: number | null;
-  onToggleDark: () => void;
   onRefresh: () => void;
+  onOpenSearch: () => void;
   onNavigate: (page: AppPage, category?: string, query?: string) => void;
   onOpenArticle: (article: NewsArticle) => void;
   onToggleBookmark: (article: NewsArticle) => void;
@@ -45,19 +44,54 @@ export function HomePage({
   notifications,
   unreadNotifCount,
   isAdmin,
-  dark,
   refreshing,
   lastSyncedAt,
-  onToggleDark,
   onRefresh,
+  onOpenSearch,
   onNavigate,
   onOpenArticle,
   onToggleBookmark,
   onOpenQuickPublish,
 }: HomePageProps) {
-  const heroSlides = useMemo(() => visibleArticles.slice(0, 5), [visibleArticles]);
+  const [cairoTime, setCairoTime] = useState<string>(() =>
+    new Date().toLocaleTimeString('ar-EG', {
+      timeZone: 'Africa/Cairo',
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
+  );
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      setCairoTime(
+        new Date().toLocaleTimeString('ar-EG', {
+          timeZone: 'Africa/Cairo',
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      );
+    }, 30000);
+    return () => clearInterval(t);
+  }, []);
+
+  const heroSlides = useMemo(() => {
+    // Prefer full-text-ready or pinned stories first in the front-page carousel
+    const top = [...visibleArticles].sort((a, b) => {
+      const aP = Boolean(a.isPinned) || pinnedSet.has(a.id);
+      const bP = Boolean(b.isPinned) || pinnedSet.has(b.id);
+      if (aP !== bP) return aP ? -1 : 1;
+      return new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime();
+    });
+    return top.slice(0, 5);
+  }, [visibleArticles, pinnedSet]);
+
   const latestRail = useMemo(() => visibleArticles.slice(5, 10), [visibleArticles]);
   const spotlightThree = useMemo(() => visibleArticles.slice(10, 13), [visibleArticles]);
+
+  const fullTextCount = useMemo(
+    () => visibleArticles.filter((a) => a.fullTextReady || a.isCustom).length,
+    [visibleArticles],
+  );
 
   const sections = useMemo(() => {
     return NEWS_CATEGORIES.map((cat) => ({
@@ -74,86 +108,88 @@ export function HomePage({
     }
     return Array.from(counts.entries())
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 6);
+      .slice(0, 7);
   }, [visibleArticles]);
 
   return (
-    <div className="space-y-8">
-      {/* Compact Newsroom Utility Bar */}
-      <section className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
-        <div className="flex flex-wrap items-center gap-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-          <span className="inline-flex items-center gap-1.5 font-extrabold text-navy dark:text-white">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-            {formatArabicToday()}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="tabular-nums">{visibleArticles.length} خبر محدث</span>
-          <span aria-hidden="true" className="hidden sm:inline">·</span>
-          <span className="hidden sm:inline text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            {lastSyncedAt
-              ? `تحديث تلقائي (${new Date(lastSyncedAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })})`
-              : 'تحديث تلقائي مفعل'}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onNavigate('explore', 'all')}
-            className="h-9 px-3.5 inline-flex items-center gap-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-navy dark:text-slate-200 hover:border-navy dark:hover:border-accent hover:text-accent transition-colors cursor-pointer"
-          >
-            <Search className="w-3.5 h-3.5" />
-            <span>بحث في الأرشيف</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('notifications')}
-            className="h-9 px-3 inline-flex items-center gap-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-accent transition-colors cursor-pointer"
-            title="الإشعارات"
-          >
-            <Bell className="w-3.5 h-3.5 text-accent" />
-            {unreadNotifCount > 0 ? (
-              <span className="tabular-nums text-accent">{unreadNotifCount}</span>
-            ) : (
-              <span className="hidden sm:inline">الإشعارات</span>
+    <div className="space-y-7">
+      {/* Compact Broadcast Status + Quick Category Strip */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1.5 font-extrabold text-navy dark:text-white">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              {formatArabicToday()}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums font-semibold">القاهرة {cairoTime}</span>
+            <span aria-hidden="true" className="hidden sm:inline">·</span>
+            <span className="hidden sm:inline tabular-nums">{visibleArticles.length} خبر محدث</span>
+            <span aria-hidden="true" className="hidden md:inline">·</span>
+            <span className="hidden md:inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-bold tabular-nums">
+              <FileText className="w-3.5 h-3.5" />
+              {fullTextCount} مقال بنص كامل
+            </span>
+            {lastSyncedAt && (
+              <>
+                <span aria-hidden="true" className="hidden lg:inline">·</span>
+                <span className="hidden lg:inline text-xs text-slate-500 tabular-nums">
+                  آخر تحديث {new Date(lastSyncedAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
+                </span>
+              </>
             )}
-          </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={onToggleDark}
-            className="h-9 w-9 inline-flex items-center justify-center rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-accent transition-colors cursor-pointer"
-            aria-label={dark ? 'الوضع النهاري' : 'الوضع الليلي'}
-          >
-            {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={refreshing}
-            className="h-9 w-9 inline-flex items-center justify-center rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-accent transition-colors cursor-pointer disabled:opacity-60"
-            title="تحديث الأخبار"
-            aria-label="تحديث الأخبار"
-          >
-            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-          </button>
-
-          {isAdmin && (
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={onOpenQuickPublish}
-              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-xl bg-accent text-white text-xs font-bold hover:bg-accent-dark transition-colors cursor-pointer"
+              onClick={onOpenSearch}
+              className="h-9 px-3.5 inline-flex items-center gap-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-navy dark:text-slate-200 hover:border-navy dark:hover:border-gold hover:text-accent transition-colors cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
-              <span>نشر خبر</span>
+              <Search className="w-3.5 h-3.5" />
+              <span>بحث فوري</span>
             </button>
-          )}
+
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={refreshing}
+              className="h-9 px-3 inline-flex items-center gap-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-navy dark:text-slate-200 hover:border-accent hover:text-accent transition-colors cursor-pointer disabled:opacity-60"
+              title="تحديث الأخبار"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">تحديث</span>
+            </button>
+
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={onOpenQuickPublish}
+                className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg bg-accent text-white text-xs font-bold hover:bg-accent-dark transition-colors cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>نشر خبر</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* One-click Category Jump Strip */}
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+          {NEWS_CATEGORIES.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => onNavigate('explore', cat)}
+              className="px-3.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-navy dark:text-slate-200 hover:bg-navy hover:text-white hover:border-navy dark:hover:bg-accent dark:hover:border-accent whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            >
+              {cat}
+            </button>
+          ))}
         </div>
       </section>
 
-      {/* Flagship Hero Bento: Carousel + Latest Rail */}
+      {/* Flagship Front-Page Hero: Carousel + Latest Rail */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         <div className="lg:col-span-8">
           <HeroCarousel
@@ -164,7 +200,7 @@ export function HomePage({
         </div>
 
         <aside className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden flex flex-col shadow-sm">
-          <div className="flex items-center justify-between px-5 py-3.5 bg-navy text-white">
+          <div className="flex items-center justify-between px-5 py-3.5 bg-navy text-white border-b-2 border-accent">
             <h2 className="font-display text-sm sm:text-base font-extrabold flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-accent inline-block animate-pulse" />
               أحدث النشرات
@@ -172,28 +208,31 @@ export function HomePage({
             <button
               type="button"
               onClick={() => onNavigate('explore', 'all')}
-              className="text-xs font-bold text-red-200 hover:text-white cursor-pointer"
+              className="text-xs font-bold text-gold hover:text-white cursor-pointer transition-colors"
             >
               عرض الكل
             </button>
           </div>
           <ol className="px-5 py-2 divide-y divide-slate-100 dark:divide-slate-800 flex-1 flex flex-col justify-between">
             {latestRail.map((story, idx) => (
-              <li key={story.id} className="py-3 first:pt-1 last:pb-0">
+              <li key={story.id} className="py-3 first:pt-1.5 last:pb-1">
                 <button
                   type="button"
                   onClick={() => onOpenArticle(story)}
                   className="flex items-start gap-3 text-right w-full group cursor-pointer"
                 >
-                  <span className="font-display text-xl font-extrabold text-slate-300 dark:text-slate-600 group-hover:text-accent transition-colors tabular-nums leading-none pt-1">
-                    {idx + 1}
+                  <span className="font-display text-xl font-extrabold text-gold/80 group-hover:text-accent transition-colors tabular-nums leading-none pt-1">
+                    0{idx + 1}
                   </span>
                   <div className="min-w-0 flex-1 space-y-1">
-                    <p className="text-sm font-bold text-slate-900 dark:text-slate-100 group-hover:text-accent transition-colors leading-snug line-clamp-2">
+                    <p className="text-sm font-bold text-navy dark:text-slate-100 group-hover:text-accent transition-colors leading-snug line-clamp-2">
                       {story.title}
                     </p>
                     <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                       {story.category} · <span className="tabular-nums">{formatRelativeArabic(story.pubDate)}</span>
+                      {story.fullTextReady && (
+                        <span className="text-emerald-600 dark:text-emerald-400 font-bold"> · مقال كامل</span>
+                      )}
                     </p>
                   </div>
                 </button>
@@ -202,6 +241,9 @@ export function HomePage({
           </ol>
         </aside>
       </section>
+
+      {/* Academic Calendar Milestones Countdown */}
+      <AcademicMilestonesBar />
 
       {/* 3-Card Horizontal Spotlight Strip */}
       {spotlightThree.length > 0 && (
@@ -262,7 +304,7 @@ export function HomePage({
                         <button
                           type="button"
                           onClick={() => onOpenArticle(lead)}
-                          className="aspect-[16/10] w-full rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 block cursor-pointer group"
+                          className="aspect-[16/10] w-full rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 block cursor-pointer group relative"
                         >
                           <NewsImage
                             src={lead.image}
@@ -271,10 +313,21 @@ export function HomePage({
                             className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
                           />
                         </button>
-                        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                          {lead.source} · <span className="tabular-nums">{formatRelativeArabic(lead.pubDate)}</span>
-                        </p>
-                        <h3 className="font-display text-lg font-extrabold text-slate-900 dark:text-white leading-snug">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          <span>{lead.source}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular-nums">{formatRelativeArabic(lead.pubDate)}</span>
+                          {lead.fullTextReady && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400 font-bold">
+                                <FileText className="w-3 h-3" />
+                                مقال كامل
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        <h3 className="font-display text-lg font-extrabold text-navy dark:text-white leading-snug">
                           <button
                             type="button"
                             onClick={() => onOpenArticle(lead)}
@@ -284,7 +337,7 @@ export function HomePage({
                           </button>
                         </h3>
                         {lead.excerpt && (
-                          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
+                          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-3">
                             {lead.excerpt}
                           </p>
                         )}
@@ -325,13 +378,13 @@ export function HomePage({
         </div>
 
         {/* Sticky Utility Sidebar (4 cols) */}
-        <aside className="lg:col-span-4 space-y-6 lg:sticky lg:top-24">
+        <aside className="lg:col-span-4 space-y-6 lg:sticky lg:top-20">
           {/* Owner Control Shortcut */}
           {isAdmin && (
             <div className="rounded-xl bg-navy text-white p-5 space-y-3 border-t-[3px] border-accent shadow-sm">
               <div className="flex items-center gap-2 text-sm font-extrabold">
-                <ShieldCheck className="w-5 h-5 text-red-400" />
-                <span>أدوات المالك والتحليلات</span>
+                <ShieldCheck className="w-5 h-5 text-gold" />
+                <span>مركز المالك والتحليلات</span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
                 انشر خبراً جديداً مع إشعار فوري للزوار أو تابع الإحصائيات وإدارة التعليقات من لوحة المالك.
@@ -356,11 +409,14 @@ export function HomePage({
           )}
 
           {/* Latest Alerts Widget */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3 shadow-sm">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <h3 className="font-display text-sm font-extrabold text-slate-900 dark:text-white inline-flex items-center gap-2">
+              <h3 className="font-display text-sm font-extrabold text-navy dark:text-white inline-flex items-center gap-2">
                 <Bell className="w-4 h-4 text-accent" />
                 آخر التنبيهات
+                {unreadNotifCount > 0 && (
+                  <span className="text-[11px] font-extrabold text-accent tabular-nums">({unreadNotifCount})</span>
+                )}
               </h3>
               <button
                 type="button"
@@ -383,7 +439,7 @@ export function HomePage({
                       onClick={() => onNavigate('notifications')}
                       className="text-right w-full group cursor-pointer"
                     >
-                      <p className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-accent leading-snug line-clamp-2">
+                      <p className="text-xs font-bold text-navy dark:text-white group-hover:text-accent leading-snug line-clamp-2">
                         {n.title}
                       </p>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -398,8 +454,8 @@ export function HomePage({
           </div>
 
           {/* Trending Topics */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
-            <h3 className="font-display text-sm font-extrabold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3 shadow-sm">
+            <h3 className="font-display text-sm font-extrabold text-navy dark:text-white border-b border-slate-100 dark:border-slate-800 pb-3">
               موضوعات يبحث عنها الجميع
             </h3>
             <div className="flex flex-wrap gap-2">
@@ -408,7 +464,7 @@ export function HomePage({
                   key={topic}
                   type="button"
                   onClick={() => onNavigate('explore', 'all', topic)}
-                  className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-accent hover:text-white transition-colors cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold text-navy dark:text-slate-200 hover:bg-navy hover:text-white dark:hover:bg-accent transition-colors cursor-pointer"
                 >
                   #{topic}
                 </button>
@@ -417,8 +473,8 @@ export function HomePage({
           </div>
 
           {/* Top Egyptian Sources */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
-            <h3 className="font-display text-sm font-extrabold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3 shadow-sm">
+            <h3 className="font-display text-sm font-extrabold text-navy dark:text-white border-b border-slate-100 dark:border-slate-800 pb-3">
               المصادر المصرية النشطة
             </h3>
             <ul className="space-y-2.5 text-xs">
@@ -427,7 +483,7 @@ export function HomePage({
                   <button
                     type="button"
                     onClick={() => onNavigate('explore', 'all', src)}
-                    className="font-semibold text-slate-700 dark:text-slate-200 hover:text-accent cursor-pointer truncate"
+                    className="font-semibold text-navy dark:text-slate-200 hover:text-accent cursor-pointer truncate"
                   >
                     {src}
                   </button>

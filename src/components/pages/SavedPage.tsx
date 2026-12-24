@@ -34,11 +34,11 @@ export function SavedPage({
 
   if (!user) {
     return (
-      <div className="max-w-lg mx-auto my-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center space-y-4">
-        <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 text-accent flex items-center justify-center mx-auto">
+      <div className="max-w-lg mx-auto my-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-t-[3px] border-t-accent rounded-xl p-8 text-center space-y-4 shadow-sm">
+        <div className="w-14 h-14 rounded-xl bg-navy text-gold flex items-center justify-center mx-auto">
           <Bookmark className="w-6 h-6" />
         </div>
-        <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+        <h1 className="font-display text-2xl font-extrabold text-navy dark:text-white">
           احفظ أخبارك المهمة في حسابك
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
@@ -47,7 +47,7 @@ export function SavedPage({
         <button
           type="button"
           onClick={signInWithGoogle}
-          className="px-6 py-2.5 rounded-xl bg-accent text-white text-sm font-bold hover:bg-accent-dark transition-colors cursor-pointer"
+          className="px-6 py-2.5 rounded-lg bg-accent text-white text-sm font-bold hover:bg-accent-dark transition-colors cursor-pointer"
         >
           تسجيل الدخول بحساب Google
         </button>
@@ -57,12 +57,12 @@ export function SavedPage({
 
   return (
     <div className="space-y-6">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-navy text-white rounded-xl p-6 sm:p-7 border-t-[3px] border-accent shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
             الأخبار المحفوظة
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
+          <p className="text-sm text-slate-300 tabular-nums mt-1">
             لديك {bookmarks.length} خبر محفوظ ومتزامن مع حسابك
           </p>
         </div>
@@ -74,20 +74,20 @@ export function SavedPage({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="ابحث داخل المحفوظات..."
-            className="w-full h-10 rounded-xl bg-slate-100 dark:bg-slate-800 pr-10 pl-4 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-accent/30"
+            className="w-full h-10 rounded-lg bg-navy-light border border-white/15 focus:border-gold pr-10 pl-4 text-sm text-white placeholder:text-slate-400 focus:outline-none"
           />
         </div>
       </div>
 
       {filtered.length === 0 ? (
-        <div className="py-16 text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-3">
-          <p className="font-display text-lg font-bold text-slate-900 dark:text-white">
+        <div className="py-16 text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+          <p className="font-display text-lg font-bold text-navy dark:text-white">
             {bookmarks.length === 0 ? 'لم تحفظ أي أخبار بعد' : 'لا توجد محفوظات مطابقة للبحث'}
           </p>
           <button
             type="button"
             onClick={onGoExplore}
-            className="px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-accent text-white text-xs font-bold hover:opacity-90 cursor-pointer"
+            className="px-5 py-2.5 rounded-lg bg-navy dark:bg-accent text-white text-xs font-bold hover:opacity-90 cursor-pointer"
           >
             تصفح أحدث الأخبار
           </button>
@@ -97,7 +97,7 @@ export function SavedPage({
           {filtered.map((item) => (
             <article
               key={item.articleId}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden flex flex-col justify-between"
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden flex flex-col justify-between hover:border-navy/40 dark:hover:border-slate-600 transition-all shadow-sm"
             >
               <div>
                 <button
@@ -117,7 +117,7 @@ export function SavedPage({
                     <span className="text-accent font-bold">{item.category}</span> · {item.source} ·{' '}
                     <span className="tabular-nums">{formatRelativeArabic(item.pubDate)}</span>
                   </div>
-                  <h2 className="font-display text-[15px] font-bold text-slate-900 dark:text-white leading-snug">
+                  <h2 className="font-display text-[15px] font-bold text-navy dark:text-white leading-snug">
                     <button
                       type="button"
                       onClick={() => onOpenBookmark(item)}
@@ -134,7 +134,7 @@ export function SavedPage({
                     href={item.link}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-bold text-slate-600 dark:text-slate-300 hover:text-accent"
+                    className="inline-flex items-center gap-1 font-bold text-navy dark:text-slate-300 hover:text-accent"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                     <span>المصدر</span>

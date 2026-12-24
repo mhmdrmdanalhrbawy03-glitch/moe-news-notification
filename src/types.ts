@@ -53,6 +53,20 @@ export interface NewsArticle {
   isBreaking?: boolean;
   isPinned?: boolean;
   authorId?: string;
+  fullTextReady?: boolean;
+}
+
+export interface ExtractedArticle {
+  url: string;
+  body: string;
+  paragraphs: string[];
+  highlights: string[];
+  author: string;
+  leadImage: string;
+  wordCount: number;
+  readingMinutes: number;
+  fullAvailable: boolean;
+  fetchedAt: string;
 }
 
 export interface PortalSettings {

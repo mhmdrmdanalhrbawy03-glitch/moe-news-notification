@@ -4,9 +4,12 @@ import {
   Bookmark,
   LogOut,
   Menu,
+  Moon,
   Newspaper,
   Plus,
+  Search,
   ShieldCheck,
+  Sun,
   User as UserIcon,
   X,
 } from 'lucide-react';
@@ -18,6 +21,9 @@ interface NavbarProps {
   activePage: AppPage;
   bookmarkCount: number;
   unreadNotifCount: number;
+  dark: boolean;
+  onToggleDark: () => void;
+  onOpenSearch: () => void;
   onNavigate: (page: AppPage, category?: string) => void;
   onOpenQuickPublish: () => void;
 }
@@ -34,6 +40,9 @@ export function Navbar({
   activePage,
   bookmarkCount,
   unreadNotifCount,
+  dark,
+  onToggleDark,
+  onOpenSearch,
   onNavigate,
   onOpenQuickPublish,
 }: NavbarProps) {
@@ -47,7 +56,7 @@ export function Navbar({
 
   return (
     <header className="sticky top-0 z-40 bg-navy text-white border-b border-white/10 shadow-md">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
         {/* Zone 1: Single-line Brand Wordmark */}
         <button
           type="button"
@@ -63,7 +72,7 @@ export function Navbar({
         </button>
 
         {/* Zone 2: Concise single-line nav links */}
-        <nav className="hidden md:flex items-center gap-6 text-sm font-semibold">
+        <nav className="hidden lg:flex items-center gap-6 text-sm font-semibold">
           {visibleNav.map((item) => {
             const active = activePage === item.id;
             return (
@@ -89,23 +98,44 @@ export function Navbar({
           })}
         </nav>
 
-        {/* Zone 3: Single Primary Action Zone */}
+        {/* Zone 3: Quick Actions + Primary Auth */}
         <div className="flex items-center gap-2 shrink-0 relative">
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            className="h-9 w-9 sm:w-auto sm:px-3 inline-flex items-center justify-center gap-2 rounded-lg bg-navy-light border border-white/15 text-slate-200 hover:text-white hover:border-gold transition-colors cursor-pointer shrink-0"
+            title="بحث سريع (Ctrl+K)"
+            aria-label="بحث سريع"
+          >
+            <Search className="w-4 h-4" />
+            <span className="hidden xl:inline text-xs font-semibold">بحث</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleDark}
+            className="h-9 w-9 inline-flex items-center justify-center rounded-lg bg-navy-light border border-white/15 text-slate-200 hover:text-gold hover:border-gold transition-colors cursor-pointer shrink-0"
+            aria-label={dark ? 'الوضع النهاري' : 'الوضع الليلي'}
+            title={dark ? 'الوضع النهاري' : 'الوضع الليلي'}
+          >
+            {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+
           {!user ? (
             <button
               type="button"
               onClick={signInWithGoogle}
               disabled={isSigningIn}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-bold text-white bg-accent rounded-lg hover:bg-accent-dark transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-2 px-3.5 sm:px-4 h-9 text-xs sm:text-sm font-bold text-white bg-accent rounded-lg hover:bg-accent-dark transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
             >
               <UserIcon className="w-4 h-4 shrink-0" />
-              <span>{isSigningIn ? 'جاري الدخول...' : 'تسجيل الدخول'}</span>
+              <span className="hidden sm:inline">{isSigningIn ? 'جاري الدخول...' : 'تسجيل الدخول'}</span>
             </button>
           ) : (
             <button
               type="button"
               onClick={() => setAccountOpen((prev) => !prev)}
-              className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-bold text-white bg-navy-light border border-white/15 rounded-lg hover:border-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-2.5 sm:px-3 h-9 text-sm font-bold text-white bg-navy-light border border-white/15 rounded-lg hover:border-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               aria-expanded={accountOpen}
             >
               {user.photoURL ? (
@@ -118,7 +148,7 @@ export function Navbar({
               ) : (
                 <UserIcon className="w-4 h-4 text-slate-300 shrink-0" />
               )}
-              <span className="max-w-[96px] truncate hidden sm:inline">
+              <span className="max-w-[90px] truncate hidden sm:inline">
                 {user.displayName?.split(' ')[0] || 'حسابي'}
               </span>
             </button>
@@ -128,7 +158,7 @@ export function Navbar({
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="md:hidden h-9 w-9 rounded-lg bg-navy-light border border-white/15 text-white flex items-center justify-center cursor-pointer"
+            className="lg:hidden h-9 w-9 rounded-lg bg-navy-light border border-white/15 text-white flex items-center justify-center cursor-pointer"
             aria-label="القائمة"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -224,7 +254,7 @@ export function Navbar({
 
       {/* Mobile Navigation Drawer */}
       {mobileOpen && (
-        <div className="md:hidden border-t border-white/10 bg-navy-light px-4 py-3 space-y-1">
+        <div className="lg:hidden border-t border-white/10 bg-navy-light px-4 py-3 space-y-1">
           {visibleNav.map((item) => {
             const active = activePage === item.id;
             return (

@@ -1,5 +1,6 @@
-import express from 'express';
+import * as cheerio from 'cheerio';
 import crypto from 'crypto';
+import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -11,6 +12,8 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const REPO_NEWS_URL = 'https://raw.githubusercontent.com/alherbawy550-a11y/moe-news/main/news.json';
 const CACHE_TTL_MS = 5 * 60 * 1000;
+const ARTICLE_CACHE_TTL_MS = 60 * 60 * 1000;
+const ARTICLE_CACHE_MAX = 250;
 
 const BING_QUERIES = [
   'وزارة التربية والتعليم مصر',
@@ -18,19 +21,30 @@ const BING_QUERIES = [
   'الثانوية العامة البكالوريا مصر',
   'امتحانات نصف العام مصر',
   'مسابقة المعلمين وزارة التعليم',
+  'وزارة التربية والتعليم site:youm7.com OR site:masrawy.com OR site:elbalad.news',
+  'التعليم امتحانات site:dostor.org OR site:vetogate.com OR site:cairo24.com OR site:shorouknews.com',
 ];
 
 const EG_SOURCES = [
   'المصري اليوم', 'اليوم السابع', 'صدى البلد', 'الوطن', 'القاهرة 24', 'مصراوي', 'مبتدا',
   'الشروق', 'الوفد', 'الدستور', 'أخبار اليوم', 'تحيا مصر', 'فيتو', 'كشكول', 'السبورة',
-  'صوت الأمة', 'الهيئة الوطنية للإعلام',
+  'صوت الأمة', 'الهيئة الوطنية للإعلام', 'البوابة نيوز', 'المال', 'البورصة', 'النهار',
 ];
 
 const EG_DOMAINS = [
   'youm7.com', 'almasryalyoum.com', 'elbalad.news', 'elwatannews.com', 'cairo24.com',
   'masrawy.com', 'mobtada.com', 'shorouknews.com', 'alwafd.news', 'dostor.org',
   'akhbarelyom.com', 'tahiamasr.com', 'vetogate.com', 'soutalomma.com', 'maspero.eg',
-  'egypttelegraph.com',
+  'egypttelegraph.com', 'kashqol.com', 'filgamaa.com', 'youlyou.com', 'alsbbora.info',
+  'albawabhnews.com', 'almalnews.com', 'elghad.news',
+];
+
+// Publishers verified to serve full article HTML directly without Cloudflare JS challenge
+const FULL_TEXT_DOMAINS = [
+  'youm7.com', 'masrawy.com', 'elbalad.news', 'dostor.org', 'vetogate.com',
+  'shorouknews.com', 'cairo24.com', 'kashqol.com', 'egypttelegraph.com',
+  'filgamaa.com', 'youlyou.com', 'albawabhnews.com', 'almalnews.com',
+  'soutalomma.com', 'tahiamasr.com', 'alsbbora.info',
 ];
 
 interface RawRepoItem {
@@ -52,19 +66,48 @@ export interface NormalizedArticle {
   image: string;
   pubDate: string;
   isCustom: boolean;
+  fullTextReady?: boolean;
+}
+
+interface ExtractedArticlePayload {
+  url: string;
+  body: string;
+  paragraphs: string[];
+  highlights: string[];
+  author: string;
+  leadImage: string;
+  wordCount: number;
+  readingMinutes: number;
+  fullAvailable: boolean;
+  fetchedAt: string;
 }
 
 const CATS: Array<[string, string[]]> = [
-  ['امتحانات', ['امتحان', 'امتحانات', 'نتيجة', 'نتائج', 'جدول', 'لجان', 'تصحيح', 'الفرصة الثانية', 'درجات']],
-  ['المعلمون والوظائف', ['معلم', 'معلمين', 'المعلمين', 'مسابقة', 'تعيين', 'وظائف', 'تثبيت', 'مساعد', 'كادر', 'الأزهر']],
-  ['البكالوريا والثانوية', ['بكالوريا', 'الثانوية', 'ثانوي', 'ثانوى', 'الإعدادية', 'اعدادية', 'الشهادة']],
-  ['مدارس ومصروفات', ['مدارس', 'مدرسة', 'مصروفات', 'خاصة', 'دولية', 'رياض أطفال', 'كتب', 'أنشطة']],
-  ['قرارات وبيانات', ['قرار', 'قرارات', 'بيان', 'تعليمات', 'وزير', 'الوزارة']],
-  ['أنشطة وفعاليات', ['فعاليات', 'احتفالية', 'ملتقى', 'تكريم', 'معرض', 'مسابقة أوائل', 'يوم']],
+  ['امتحانات', ['امتحان', 'امتحانات', 'نتيجة', 'نتائج', 'جدول', 'لجان', 'تصحيح', 'الفرصة الثانية', 'درجات', 'التظلم', 'تظلمات']],
+  ['المعلمون والوظائف', ['معلم', 'معلمين', 'المعلمين', 'مسابقة', 'تعيين', 'وظائف', 'تثبيت', 'مساعد', 'كادر', 'الأزهر', 'معلمات']],
+  ['البكالوريا والثانوية', ['بكالوريا', 'الثانوية', 'ثانوي', 'ثانوى', 'الإعدادية', 'اعدادية', 'الشهادة', 'اولى ثانوي', 'أولى ثانوي']],
+  ['مدارس ومصروفات', ['مدارس', 'مدرسة', 'مصروفات', 'خاصة', 'دولية', 'رياض أطفال', 'كتب', 'التحويل', 'فصل دراسي', 'تغذية']],
+  ['قرارات وبيانات', ['قرار', 'قرارات', 'بيان', 'تعليمات', 'وزير', 'الوزارة', 'رسميا', 'رسمياً', 'عاجل']],
+  ['أنشطة وفعاليات', ['فعاليات', 'احتفالية', 'ملتقى', 'تكريم', 'معرض', 'مسابقة أوائل', 'إذاعة', 'ورشة', 'ندوة', 'أولمبياد']],
 ];
 
 const NON_EG = /قطر|السعودية|الكويت|الإمارات|الأردن|عمان|البحرين|تونس|الجزائر|المغرب|ليبيا|العراق|اليمن|لبنان/;
 const BLOCK = /جريم|قتل|اعتداء|حادث|وفاة|وفيات|مصرع|ضبط|حبس|تحرش|جثة|انتحار|مشاجر|سرق|جنايات|محكمة/;
+
+const NOISE_PATTERNS = [
+  /اقرأ\s*(أيض[اً]|ايضا|المزيد)/,
+  /تابع(وا|نا)\s*على/,
+  /جميع الحقوق محفوظة/,
+  /للاشتراك في/,
+  /شارك\s*(الخبر|المقال)/,
+  /انضم لقناتنا/,
+  /تيليجرام|واتساب|فيسبوك|تويتر|إنستجرام|تيك توك/,
+  /^المزيد من/,
+  /^قد يهمك/,
+  /^موضوعات متعلقة/,
+  /^كتب\s*[:：]/,
+  /^التفاصيل$/,
+];
 
 function categorize(title: string): string {
   for (const [name, keys] of CATS) {
@@ -101,13 +144,296 @@ function isEgyptianSource(source: string, link: string): boolean {
   );
 }
 
+function isFullTextFriendly(link: string): boolean {
+  const lower = link.toLowerCase();
+  return FULL_TEXT_DOMAINS.some((d) => lower.includes(d));
+}
+
+function isAllowedArticleUrl(rawUrl: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  // Block localhost / IP literals (SSRF guard)
+  if (
+    host === 'localhost' ||
+    host.endsWith('.local') ||
+    /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ||
+    host.includes(':')
+  ) {
+    return false;
+  }
+  // Allow if matches Egyptian domains or exact link present in cached/fallback feed
+  if (EG_DOMAINS.some((d) => host === d || host.endsWith('.' + d))) return true;
+  if (cachedNews?.data.some((a) => a.link === rawUrl)) return true;
+  return false;
+}
+
+function splitLongParagraph(text: string): string[] {
+  const cleaned = text.replace(/\s+/g, ' ').trim();
+  if (cleaned.length <= 420) return [cleaned];
+
+  // Split nicely on Arabic/standard sentence boundaries
+  const sentences = cleaned.split(/(?<=[.؟!])\s+/).filter((s) => s.trim().length > 12);
+  if (sentences.length <= 2) return [cleaned];
+
+  const grouped: string[] = [];
+  let current = '';
+  for (const s of sentences) {
+    if (current && (current.length + s.length > 360 || current.split(/[.؟!]/).length >= 3)) {
+      grouped.push(current.trim());
+      current = s;
+    } else {
+      current = current ? `${current} ${s}` : s;
+    }
+  }
+  if (current.trim()) grouped.push(current.trim());
+  return grouped;
+}
+
+function extractHighlights(paragraphs: string[]): string[] {
+  const allSentences = paragraphs
+    .flatMap((p) => p.split(/(?<=[.؟!])\s+/))
+    .map((s) => s.replace(/\s+/g, ' ').trim())
+    .filter((s) => s.length >= 40 && s.length <= 240);
+
+  if (allSentences.length === 0) return [];
+
+  const scored = allSentences.map((sentence, idx) => {
+    let score = 0;
+    if (/\d+/.test(sentence)) score += 3;
+    if (/موعد|يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر/.test(sentence)) score += 3;
+    if (/أكد|أعلن|قررت|حددت|أوضح|كشف|شدد|وافق|أصدر/.test(sentence)) score += 2;
+    if (/الثانوية|البكالوريا|الإعدادية|امتحان|المعلمين|مصروفات|درجات|نتيجة/.test(sentence)) score += 2;
+    if (idx === 0) score += 1;
+    return { sentence, score, idx };
+  });
+
+  return scored
+    .sort((a, b) => b.score - a.score || a.idx - b.idx)
+    .slice(0, 3)
+    .sort((a, b) => a.idx - b.idx)
+    .map((x) => x.sentence);
+}
+
+function cleanParagraphList(rawLines: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+
+  for (const raw of rawLines) {
+    const cleaned = raw
+      .replace(/[\u200B-\u200D\uFEFF]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (cleaned.length < 32) continue;
+    if (NOISE_PATTERNS.some((re) => re.test(cleaned))) continue;
+
+    // Split overly long walls of text into readable paragraphs
+    for (const part of splitLongParagraph(cleaned)) {
+      const key = part.slice(0, 60);
+      if (part.length < 28 || seen.has(key)) continue;
+      seen.add(key);
+      out.push(part);
+    }
+  }
+  return out;
+}
+
+const articleCache = new Map<string, { data: ExtractedArticlePayload; expiresAt: number }>();
+
+async function extractFullArticle(url: string): Promise<ExtractedArticlePayload> {
+  const cached = articleCache.get(url);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+
+  const emptyResult: ExtractedArticlePayload = {
+    url,
+    body: '',
+    paragraphs: [],
+    highlights: [],
+    author: '',
+    leadImage: '',
+    wordCount: 0,
+    readingMinutes: 1,
+    fullAvailable: false,
+    fetchedAt: new Date().toISOString(),
+  };
+
+  try {
+    const resp = await fetch(url, {
+      redirect: 'follow',
+      signal: AbortSignal.timeout(8000),
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'ar-EG,ar;q=0.9,en;q=0.7',
+      },
+    });
+
+    if (!resp.ok) return emptyResult;
+    const html = await resp.text();
+    if (!html || html.length < 1500) return emptyResult;
+
+    // Detect Cloudflare challenge page quickly
+    if (/Just a moment\.\.\.|cf-browser-verification|Attention Required! \| Cloudflare/i.test(html.slice(0, 3000))) {
+      return emptyResult;
+    }
+
+    const $ = cheerio.load(html);
+
+    // Grab lead metadata BEFORE stripping scripts/tags
+    const metaImage =
+      $('meta[property="og:image"]').attr('content') ||
+      $('meta[name="twitter:image"]').attr('content') ||
+      '';
+    const metaAuthor =
+      $('meta[name="author"]').attr('content') ||
+      $('meta[property="article:author"]').attr('content') ||
+      '';
+
+    let ldBody = '';
+    let ldAuthor = '';
+    let ldImage = '';
+
+    $('script[type="application/ld+json"]').each((_, el) => {
+      try {
+        const parsed = JSON.parse($(el).text());
+        const nodes = Array.isArray(parsed)
+          ? parsed
+          : parsed && Array.isArray(parsed['@graph'])
+          ? parsed['@graph']
+          : [parsed];
+        for (const node of nodes) {
+          if (!node || typeof node !== 'object') continue;
+          if (typeof node.articleBody === 'string' && node.articleBody.length > ldBody.length) {
+            ldBody = node.articleBody;
+          }
+          if (!ldAuthor && node.author) {
+            if (typeof node.author === 'string') ldAuthor = node.author;
+            else if (typeof node.author.name === 'string') ldAuthor = node.author.name;
+            else if (Array.isArray(node.author) && node.author[0]?.name) ldAuthor = String(node.author[0].name);
+          }
+          if (!ldImage && node.image) {
+            if (typeof node.image === 'string') ldImage = node.image;
+            else if (typeof node.image.url === 'string') ldImage = node.image.url;
+            else if (Array.isArray(node.image) && typeof node.image[0] === 'string') ldImage = node.image[0];
+          }
+        }
+      } catch {
+        // Ignore malformed JSON-LD blocks
+      }
+    });
+
+    // Remove noise elements for DOM extraction
+    $(
+      'script, style, nav, footer, header, aside, iframe, noscript, form, button, svg, ' +
+        '.share, .shared, .social, .related, .related-news, .more-news, .ads, .ad, .advertisement, ' +
+        '.comments, .comment, .tags, .breadcrumb, .author-box, .sidebar, .read-more, .follow-us'
+    ).remove();
+
+    const selectors = [
+      '#articleBody',
+      '#ArticleBody',
+      '[itemprop="articleBody"]',
+      '.article-body',
+      '.article-text',
+      '.article_body',
+      '.story-body',
+      '.StoryBody',
+      '.article-cont',
+      '.ArticleDetails',
+      '.paragraph-list',
+      '.news-body',
+      '.news-details',
+      '.entry-content',
+      '.post-content',
+      '.details-body',
+      '.article__body',
+      '.details',
+      '.body-text',
+      'article',
+    ];
+
+    let bestDomLines: string[] = [];
+    let bestDomLen = 0;
+
+    for (const sel of selectors) {
+      const container = $(sel).first();
+      if (!container.length) continue;
+
+      const pEls = container.find('p');
+      const lines = pEls.length
+        ? pEls.map((_, el) => $(el).text()).get()
+        : container.text().split(/\n+/);
+
+      const cleaned = cleanParagraphList(lines);
+      const totalLen = cleaned.join(' ').length;
+
+      if (totalLen > bestDomLen) {
+        bestDomLen = totalLen;
+        bestDomLines = cleaned;
+      }
+    }
+
+    const ldParagraphs = ldBody
+      ? cleanParagraphList(ldBody.split(/\n+|\r\n+/))
+      : [];
+
+    // Pick whichever source produced the richer clean multi-paragraph Arabic article
+    const chosenParagraphs =
+      bestDomLen >= ldParagraphs.join(' ').length * 0.85 && bestDomLines.length >= 2
+        ? bestDomLines
+        : ldParagraphs.length >= 1
+        ? ldParagraphs
+        : bestDomLines;
+
+    const fullBody = chosenParagraphs.join('\n\n');
+    const wordCount = fullBody.split(/\s+/).filter(Boolean).length;
+    const readingMinutes = Math.max(1, Math.ceil(wordCount / 180));
+    const fullAvailable = fullBody.length >= 200;
+
+    const result: ExtractedArticlePayload = {
+      url,
+      body: fullBody,
+      paragraphs: chosenParagraphs,
+      highlights: fullAvailable ? extractHighlights(chosenParagraphs) : [],
+      author: (ldAuthor || metaAuthor || '').trim().slice(0, 80),
+      leadImage: normalizeImage(ldImage || metaImage || ''),
+      wordCount,
+      readingMinutes,
+      fullAvailable,
+      fetchedAt: new Date().toISOString(),
+    };
+
+    if (articleCache.size >= ARTICLE_CACHE_MAX) {
+      const oldestKey = articleCache.keys().next().value;
+      if (oldestKey) articleCache.delete(oldestKey);
+    }
+    articleCache.set(url, {
+      data: result,
+      expiresAt: Date.now() + (fullAvailable ? ARTICLE_CACHE_TTL_MS : 5 * 60 * 1000),
+    });
+
+    return result;
+  } catch {
+    return emptyResult;
+  }
+}
+
 async function fetchBingRssItems(): Promise<RawRepoItem[]> {
   const results: RawRepoItem[] = [];
   await Promise.allSettled(
     BING_QUERIES.map(async (q) => {
       const url = `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=RSS&setlang=ar&cc=EG&qft=sortbydate%3d%221%22`;
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
+      const timer = setTimeout(() => controller.abort(), 5500);
       try {
         const resp = await fetch(url, {
           signal: controller.signal,
@@ -168,15 +494,26 @@ function normalizeList(rows: RawRepoItem[]): NormalizedArticle[] {
       source: (r.source || 'أخبار التعليم').trim(),
       category: categorize(title),
       link,
-      excerpt: (r.excerpt || '').replace(/\s+/g, ' ').trim().slice(0, 260),
+      excerpt: (r.excerpt || '').replace(/\s+/g, ' ').trim().slice(0, 320),
       image: normalizeImage(r.image || ''),
       pubDate,
       isCustom: false,
+      fullTextReady: isFullTextFriendly(link),
     });
   }
 
-  out.sort((a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime());
-  return out.slice(0, 100);
+  // Sort primarily by recency, keeping full-text-ready articles slightly favored within the same 6-hour window
+  out.sort((a, b) => {
+    const ta = new Date(a.pubDate).getTime();
+    const tb = new Date(b.pubDate).getTime();
+    const dayBucketA = Math.floor(ta / (6 * 3600 * 1000));
+    const dayBucketB = Math.floor(tb / (6 * 3600 * 1000));
+    if (dayBucketA === dayBucketB && Boolean(a.fullTextReady) !== Boolean(b.fullTextReady)) {
+      return a.fullTextReady ? -1 : 1;
+    }
+    return tb - ta;
+  });
+  return out.slice(0, 120);
 }
 
 let cachedNews: { data: NormalizedArticle[]; fetchedAt: number; origin: 'live' | 'fallback' } | null = null;
@@ -185,7 +522,11 @@ function readFallbackNews(): NormalizedArticle[] {
   try {
     const fallbackPath = path.join(__dirname, 'src', 'data', 'initialNews.json');
     const raw = fs.readFileSync(fallbackPath, 'utf-8');
-    return JSON.parse(raw) as NormalizedArticle[];
+    const parsed = JSON.parse(raw) as NormalizedArticle[];
+    return parsed.map((item) => ({
+      ...item,
+      fullTextReady: isFullTextFriendly(item.link),
+    }));
   } catch {
     return [];
   }
@@ -238,6 +579,16 @@ async function startServer() {
       origin: result.origin,
       count: result.data.length,
     });
+  });
+
+  app.get('/api/article', async (req, res) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    if (!rawUrl || !isAllowedArticleUrl(rawUrl)) {
+      res.status(400).json({ error: 'رابط المقال غير مسموح به أو غير صالح' });
+      return;
+    }
+    const extracted = await extractFullArticle(rawUrl);
+    res.json(extracted);
   });
 
   if (process.env.NODE_ENV === 'production') {

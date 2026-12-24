@@ -10,6 +10,7 @@ import { ExplorePage } from './components/pages/ExplorePage';
 import { NotificationsPage } from './components/pages/NotificationsPage';
 import { SavedPage } from './components/pages/SavedPage';
 import { PublishNewsModal } from './components/PublishNewsModal';
+import { SearchModal } from './components/SearchModal';
 import { useAuth } from './contexts/AuthContext';
 import initialNewsData from './data/initialNews.json';
 import { AppPage } from './lib/categoryMeta';
@@ -67,7 +68,20 @@ export default function App() {
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [selectedArticle, setSelectedArticle] = useState<NewsArticle | null>(null);
   const [quickPublishOpen, setQuickPublishOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  // Global Ctrl+K / Cmd+K shortcut for instant search
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -349,6 +363,9 @@ export default function App() {
         activePage={activePage}
         bookmarkCount={bookmarks.length}
         unreadNotifCount={unreadNotifCount}
+        dark={dark}
+        onToggleDark={() => setDark((d) => !d)}
+        onOpenSearch={() => setSearchOpen(true)}
         onNavigate={handleNavigate}
         onOpenQuickPublish={() => setQuickPublishOpen(true)}
       />
@@ -375,14 +392,13 @@ export default function App() {
             notifications={notifications}
             unreadNotifCount={unreadNotifCount}
             isAdmin={isAdmin}
-            dark={dark}
             refreshing={refreshing}
             lastSyncedAt={lastSyncedAt}
-            onToggleDark={() => setDark((d) => !d)}
             onRefresh={() => {
               loadLiveFeed(true);
               loadFirestorePublic();
             }}
+            onOpenSearch={() => setSearchOpen(true)}
             onNavigate={handleNavigate}
             onOpenArticle={handleOpenArticle}
             onToggleBookmark={handleToggleBookmark}
@@ -456,6 +472,14 @@ export default function App() {
         onToggleBookmark={handleToggleBookmark}
         onSelectRelated={handleOpenArticle}
         onClose={() => setSelectedArticle(null)}
+      />
+
+      <SearchModal
+        open={searchOpen}
+        articles={visibleArticles}
+        onClose={() => setSearchOpen(false)}
+        onSelectArticle={handleOpenArticle}
+        onSearchInArchive={(q) => handleNavigate('explore', 'all', q)}
       />
 
       <PublishNewsModal

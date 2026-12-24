@@ -35,16 +35,16 @@ export function NotificationsPage({
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-accent/10 text-accent flex items-center justify-center shrink-0">
+      <div className="bg-navy text-white rounded-xl p-6 sm:p-7 border-t-[3px] border-accent shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-lg bg-accent/20 text-gold flex items-center justify-center shrink-0">
             <Bell className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white leading-tight">
+            <h1 className="font-display text-2xl font-extrabold text-white leading-tight">
               مركز الإشعارات والتنبيهات
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
               تنبيهات لحظية بكل ما يصدر من أخبار عاجلة وبيانات رسمية
             </p>
           </div>
@@ -54,9 +54,9 @@ export function NotificationsPage({
           <button
             type="button"
             onClick={onMarkAllRead}
-            className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-accent hover:text-accent cursor-pointer"
+            className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg bg-navy-light border border-white/15 text-xs font-bold text-slate-100 hover:border-gold cursor-pointer"
           >
-            <CheckCheck className="w-4 h-4" />
+            <CheckCheck className="w-4 h-4 text-gold" />
             تحديد الكل كمقروء
           </button>
 
@@ -64,7 +64,7 @@ export function NotificationsPage({
             <button
               type="button"
               onClick={onEnableBrowserAlerts}
-              className="h-9 px-3.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold cursor-pointer"
+              className="h-9 px-3.5 rounded-lg bg-white text-navy text-xs font-bold cursor-pointer hover:bg-slate-100"
             >
               تفعيل تنبيهات الجهاز
             </button>
@@ -74,7 +74,7 @@ export function NotificationsPage({
             <button
               type="button"
               onClick={onOpenAdminNotifications}
-              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-xl bg-accent text-white text-xs font-bold hover:bg-accent-dark cursor-pointer"
+              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg bg-accent text-white text-xs font-bold hover:bg-accent-dark cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               إرسال إشعار
@@ -95,10 +95,10 @@ export function NotificationsPage({
             key={t.id}
             type="button"
             onClick={() => setFilter(t.id)}
-            className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
+            className={`px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
               filter === t.id
-                ? 'bg-accent text-white'
-                : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-accent'
+                ? 'bg-navy dark:bg-accent text-white'
+                : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-navy dark:text-slate-300 hover:border-accent'
             }`}
           >
             {t.label}
@@ -107,10 +107,10 @@ export function NotificationsPage({
       </div>
 
       {/* Feed */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden divide-y divide-slate-100 dark:divide-slate-800">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden divide-y divide-slate-100 dark:divide-slate-800 shadow-sm">
         {filtered.length === 0 ? (
           <div className="py-16 px-6 text-center space-y-2">
-            <p className="font-display text-lg font-bold text-slate-900 dark:text-white">
+            <p className="font-display text-lg font-bold text-navy dark:text-white">
               لا توجد إشعارات في هذا التصنيف
             </p>
             <p className="text-sm text-slate-500 dark:text-slate-400">
@@ -136,7 +136,7 @@ export function NotificationsPage({
                   isUnread ? 'bg-red-50/35 dark:bg-red-950/15' : ''
                 }`}
               >
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${badgeColor}`}>
+                <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${badgeColor}`}>
                   <Icon className="w-5 h-5" />
                 </div>
                 <button
@@ -150,7 +150,7 @@ export function NotificationsPage({
                     <span className="tabular-nums">{formatTimestampArabic(item.createdAt)}</span>
                     {isUnread && <span className="font-bold text-accent">· جديد</span>}
                   </div>
-                  <h2 className="font-display text-base font-bold text-slate-900 dark:text-white group-hover:text-accent transition-colors leading-snug">
+                  <h2 className="font-display text-base font-bold text-navy dark:text-white group-hover:text-accent transition-colors leading-snug">
                     {item.title}
                   </h2>
                   {item.body && (
