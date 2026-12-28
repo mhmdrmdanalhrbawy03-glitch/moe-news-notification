@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, BellRing, WifiOff, X } from 'lucide-react';
 import { AuthModal } from './components/AuthModal';
+import { AudioBriefingBar } from './components/home/AudioBriefingBar';
 import { HomePage } from './components/home/HomePage';
 import { MarketPulseSnapshot } from './components/home/MarketShareModal';
 import { BreakingBar } from './components/layout/BreakingBar';
@@ -136,6 +137,7 @@ export default function App() {
   const [selectedArticle, setSelectedArticle] = useState<NewsArticle | null>(null);
   const [quickPublishOpen, setQuickPublishOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [audioBriefingOpen, setAudioBriefingOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [readingHistory, setReadingHistory] = useState<HistoryEntry[]>(() => readReadingHistory());
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -714,6 +716,7 @@ export default function App() {
             onToggleFollowCategory={handleToggleFollowCategory}
             onMarketPulseUpdate={handleMarketPulseUpdate}
             onOpenQuickPublish={() => setQuickPublishOpen(true)}
+            onStartAudioBriefing={() => setAudioBriefingOpen(true)}
           />
         )}
 
@@ -847,6 +850,13 @@ export default function App() {
       />
 
       <AuthModal />
+
+      <AudioBriefingBar
+        open={audioBriefingOpen}
+        articles={visibleArticles}
+        onClose={() => setAudioBriefingOpen(false)}
+        onOpenArticle={handleOpenArticle}
+      />
 
       {!selectedArticle && (
         <MobileBottomNav

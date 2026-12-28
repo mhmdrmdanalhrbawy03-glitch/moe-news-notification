@@ -148,10 +148,44 @@ export interface CommentItem {
   createdAt?: unknown;
 }
 
+export type StaffRole = 'admin' | 'editor' | 'moderator';
+export type UserRole = 'owner' | StaffRole | 'reader';
+
+export const STAFF_ROLES: StaffRole[] = ['admin', 'editor', 'moderator'];
+
+export const ROLE_META: Record<UserRole, { label: string; shortLabel: string; description: string }> = {
+  owner: {
+    label: 'مالك رئيسي',
+    shortLabel: 'مالك',
+    description: 'صلاحيات كاملة محمية لإدارة الموقع والمشرفين والإعدادات',
+  },
+  admin: {
+    label: 'مشرف عام',
+    shortLabel: 'مشرف عام',
+    description: 'إدارة الأخبار والإشعارات والمستخدمين والأدوار والإعدادات',
+  },
+  editor: {
+    label: 'محرر أخبار',
+    shortLabel: 'محرر',
+    description: 'نشر وتعديل الأخبار الخاصة وإرسال الإشعارات',
+  },
+  moderator: {
+    label: 'مراقب تعليقات',
+    shortLabel: 'مراقب',
+    description: 'مراجعة وحذف التعليقات والرد على رسائل تواصل معنا',
+  },
+  reader: {
+    label: 'قارئ عادي',
+    shortLabel: 'قارئ',
+    description: 'قراءة وحفظ الأخبار والتعليق والمشاركة',
+  },
+};
+
 export interface AdminMember {
   uid: string;
   email: string;
   displayName: string;
+  role?: StaffRole;
   addedBy: string;
   createdAt?: unknown;
 }

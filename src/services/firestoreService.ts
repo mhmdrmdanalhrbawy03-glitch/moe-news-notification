@@ -26,6 +26,7 @@ import {
   NotificationType,
   PortalSettings,
   SCHEMA_LIMITS,
+  StaffRole,
 } from '../types';
 
 export const DEFAULT_PORTAL_SETTINGS: PortalSettings = {
@@ -376,36 +377,68 @@ export async function deleteComment(commentId: string): Promise<void> {
   }
 }
 
-// ---------- Admin Directory ----------
+// ---------- Admin Directory & Staff Roles ----------
 export async function fetchAdmins(): Promise<AdminMember[]> {
   const path = 'admins';
   try {
-    const q = query(collection(db, path), limit(50));
+    const q = query(collection(db, path), limit(100));
     const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as AdminMember);
+    return snap.docs.map((d) => {
+      const data = d.data() as AdminMember;
+      const role: StaffRole =
+        data.role === 'editor' || data.role === 'moderator' || data.role === 'admin'
+          ? data.role
+          : 'admin';
+      return { ...data, uid: data.uid || d.id, role };
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
   }
 }
 
-export async function addAdminMember(input: { uid: string; email: string; displayName: string }): Promise<void> {
+export async function addAdminMember(input: {
+  uid: string;
+  email: string;
+  displayName: string;
+  role?: StaffRole;
+}): Promise<void> {
   const currentUid = auth.currentUser?.uid;
   if (!currentUid) throw new Error('يجب تسجيل الدخول أولاً.');
   const targetUid = input.uid.trim();
   if (!SCHEMA_LIMITS.idPattern.test(targetUid)) {
     throw new Error('معرف المستخدم (UID) غير صالح.');
   }
+  const role: StaffRole =
+    input.role === 'editor' || input.role === 'moderator' ? input.role : 'admin';
   const path = `admins/${targetUid}`;
   try {
     await setDoc(doc(db, 'admins', targetUid), {
       uid: targetUid,
       email: input.email.trim().slice(0, SCHEMA_LIMITS.emailMax),
       displayName: input.displayName.trim().slice(0, SCHEMA_LIMITS.displayNameMax) || 'محرر',
+      role,
       addedBy: currentUid,
       createdAt: serverTimestamp(),
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateAdminMemberRole(
+  uid: string,
+  role: StaffRole,
+  displayName?: string,
+): Promise<void> {
+  const path = `admins/${uid}`;
+  try {
+    const payload: Record<string, string> = { role };
+    if (displayName && displayName.trim()) {
+      payload.displayName = displayName.trim().slice(0, SCHEMA_LIMITS.displayNameMax);
+    }
+    await updateDoc(doc(db, 'admins', uid), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }
 

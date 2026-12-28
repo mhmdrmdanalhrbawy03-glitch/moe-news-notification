@@ -4,6 +4,7 @@ import {
   BarChart3,
   Bell,
   Bookmark,
+  Download,
   Eye,
   EyeOff,
   FileText,
@@ -64,6 +65,7 @@ import {
   saveCustomArticle,
   savePortalSettings,
   setCommentStatus,
+  updateAdminMemberRole,
   updateContactMessageStatus,
 } from '../../services/firestoreService';
 import {
@@ -76,7 +78,9 @@ import {
   NotificationItem,
   NotificationType,
   PortalSettings,
+  ROLE_META,
   SCHEMA_LIMITS,
+  StaffRole,
 } from '../../types';
 import { NewsImage } from '../NewsImage';
 import { AdminAudiencePanel } from './AdminAudiencePanel';
@@ -114,8 +118,18 @@ export function AdminWorkspace({
   onDataChanged,
   onNotifyToast,
 }: AdminWorkspaceProps) {
-  const { user, isAdmin, signInWithGoogle } = useAuth();
-  const [section, setSection] = useState<AdminSection>(initialSection);
+  const { user, isAdmin, userRole, signInWithGoogle } = useAuth();
+  const isFullAdmin = userRole === 'owner' || userRole === 'admin';
+  const canEditNews = isFullAdmin || userRole === 'editor';
+  const canModerate = isFullAdmin || userRole === 'moderator';
+
+  const defaultSectionForRole: AdminSection = isFullAdmin
+    ? initialSection
+    : userRole === 'editor'
+    ? 'publish'
+    : 'messages';
+
+  const [section, setSection] = useState<AdminSection>(defaultSectionForRole);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -164,6 +178,7 @@ export function AdminWorkspace({
   const [newAdminUid, setNewAdminUid] = useState('');
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminName, setNewAdminName] = useState('');
+  const [newAdminRole, setNewAdminRole] = useState<StaffRole>('admin');
 
   // Real Firestore analytics state
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
@@ -220,8 +235,10 @@ export function AdminWorkspace({
   }, []);
 
   useEffect(() => {
-    setSection(initialSection);
-  }, [initialSection]);
+    setSection(
+      isFullAdmin ? initialSection : userRole === 'editor' ? 'publish' : 'messages',
+    );
+  }, [initialSection, isFullAdmin, userRole]);
 
   useEffect(() => {
     setBreakingText(settings.breaking.join('\n'));
@@ -237,13 +254,19 @@ export function AdminWorkspace({
 
   useEffect(() => {
     if (!isAdmin) return;
-    fetchAllCustomArticlesForAdmin().then(setCustomArticles).catch(() => {});
-    fetchAllCommentsForAdmin().then(setComments).catch(() => {});
-    fetchAdmins().then(setAdmins).catch(() => {});
-    void loadAnalytics();
-    void loadAudience();
-    void loadContactMessages();
-  }, [isAdmin, loadAnalytics, loadAudience, loadContactMessages]);
+    if (canEditNews) {
+      fetchAllCustomArticlesForAdmin().then(setCustomArticles).catch(() => {});
+    }
+    if (canModerate) {
+      fetchAllCommentsForAdmin().then(setComments).catch(() => {});
+      void loadContactMessages();
+    }
+    if (isFullAdmin) {
+      fetchAdmins().then(setAdmins).catch(() => {});
+      void loadAnalytics();
+      void loadAudience();
+    }
+  }, [isAdmin, canEditNews, canModerate, isFullAdmin, loadAnalytics, loadAudience, loadContactMessages]);
 
   const categoryChartData = useMemo(() => {
     const counts = new Map<string, number>();
@@ -414,21 +437,95 @@ export function AdminWorkspace({
     }
   };
 
-  const handleAddAdmin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleAddAdminMember = async (input: {
+    uid: string;
+    email: string;
+    displayName: string;
+    role: StaffRole;
+  }): Promise<boolean> => {
     setBusy(true);
     try {
-      await addAdminMember({ uid: newAdminUid, email: newAdminEmail, displayName: newAdminName });
-      setNewAdminUid('');
-      setNewAdminEmail('');
-      setNewAdminName('');
+      await addAdminMember(input);
       setAdmins(await fetchAdmins());
-      showMsg(true, 'تمت إضافة المشرف الجديد.');
+      showMsg(true, `تم تعيين «${input.displayName}» بدور ${ROLE_META[input.role].label}.`);
+      return true;
     } catch (err) {
       showMsg(false, err instanceof Error ? err.message : 'تعذر إضافة المشرف.');
+      return false;
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleAddAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await handleAddAdminMember({
+      uid: newAdminUid,
+      email: newAdminEmail,
+      displayName: newAdminName,
+      role: newAdminRole,
+    });
+    if (ok) {
+      setNewAdminUid('');
+      setNewAdminEmail('');
+      setNewAdminName('');
+      setNewAdminRole('admin');
+    }
+  };
+
+  const handleChangeUserRole = async (
+    target: { uid: string; email: string; displayName: string },
+    nextRole: 'reader' | StaffRole,
+  ) => {
+    try {
+      if (nextRole === 'reader') {
+        await removeAdminMember(target.uid);
+        setAdmins((prev) => prev.filter((a) => a.uid !== target.uid));
+        showMsg(true, `تم تحويل «${target.displayName}» إلى قارئ عادي وإزالة صلاحيات الإدارة.`);
+        return;
+      }
+
+      const existing = admins.find((a) => a.uid === target.uid);
+      if (existing) {
+        await updateAdminMemberRole(target.uid, nextRole, target.displayName);
+        setAdmins((prev) =>
+          prev.map((a) => (a.uid === target.uid ? { ...a, role: nextRole } : a)),
+        );
+      } else {
+        await addAdminMember({
+          uid: target.uid,
+          email: target.email,
+          displayName: target.displayName,
+          role: nextRole,
+        });
+        setAdmins(await fetchAdmins());
+      }
+      showMsg(true, `تم تحديث دور «${target.displayName}» إلى ${ROLE_META[nextRole].label}.`);
+    } catch (err) {
+      showMsg(false, err instanceof Error ? err.message : 'تعذر تحديث صلاحية المستخدم.');
+    }
+  };
+
+  const handleExportMessagesCsv = () => {
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const header = ['الاسم', 'الحالة', 'الموضوع', 'الهاتف', 'البريد', 'الرسالة', 'التاريخ'];
+    const rows = contactMessages.map((m) => [
+      m.name,
+      m.status === 'new' ? 'جديدة' : m.status === 'replied' ? 'تم الرد' : 'مقروءة',
+      m.subject,
+      m.phone,
+      m.email,
+      m.message,
+      formatTimestampArabic(m.createdAt),
+    ]);
+    const csv = [header.map(esc).join(','), ...rows.map((r) => r.map(esc).join(','))].join('\r\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `contact-messages-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const unreadMessagesCount = contactMessages.filter((m) => m.status === 'new').length;
@@ -436,16 +533,23 @@ export function AdminWorkspace({
     messageFilter === 'all' ? true : m.status === messageFilter,
   );
 
-  const navItems: Array<{ id: AdminSection; label: string; icon: React.ElementType; badge?: number }> = [
-    { id: 'overview', label: 'الإحصائيات والنظرة العامة', icon: LayoutDashboard },
-    { id: 'messages', label: 'رسائل تواصل معنا', icon: Mail, badge: unreadMessagesCount },
-    { id: 'audience', label: 'المستخدمون والتفاعلات', icon: Users },
-    { id: 'publish', label: 'نشر ومشاركة خبر', icon: Send },
-    { id: 'notifications', label: 'إدارة الإشعارات', icon: Bell },
-    { id: 'curate', label: 'تثبيت وإخفاء الأخبار', icon: Pin },
-    { id: 'settings', label: 'الهوية ورقم التواصل', icon: Settings },
-    { id: 'community', label: 'التعليقات والمشرفون', icon: MessageSquare },
+  const allNavItems: Array<{
+    id: AdminSection;
+    label: string;
+    icon: React.ElementType;
+    badge?: number;
+    show: boolean;
+  }> = [
+    { id: 'overview', label: 'الإحصائيات والنظرة العامة', icon: LayoutDashboard, show: isFullAdmin },
+    { id: 'messages', label: 'رسائل تواصل معنا', icon: Mail, badge: unreadMessagesCount, show: canModerate },
+    { id: 'audience', label: 'المستخدمون والأدوار', icon: Users, show: isFullAdmin },
+    { id: 'publish', label: 'نشر ومشاركة خبر', icon: Send, show: canEditNews },
+    { id: 'notifications', label: 'إدارة الإشعارات', icon: Bell, show: canEditNews },
+    { id: 'curate', label: 'تثبيت وإخفاء الأخبار', icon: Pin, show: isFullAdmin },
+    { id: 'settings', label: 'الهوية ورقم التواصل', icon: Settings, show: isFullAdmin },
+    { id: 'community', label: 'التعليقات والمشرفون', icon: MessageSquare, show: canModerate },
   ];
+  const navItems = allNavItems.filter((item) => item.show);
 
   const curatedList = feedArticles.filter((a) => {
     const q = curateQuery.trim().toLowerCase();
@@ -462,7 +566,9 @@ export function AdminWorkspace({
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-extrabold text-stone-900 dark:text-stone-50 truncate">لوحة تحكم المالك</p>
+            <p className="text-sm font-extrabold text-stone-900 dark:text-stone-50 truncate">
+              {ROLE_META[userRole].label}
+            </p>
             <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate" dir="ltr">
               {user?.email}
             </p>
@@ -852,15 +958,26 @@ export function AdminWorkspace({
                   إجمالي الرسائل: {contactMessages.length} · رسائل جديدة غير مقروءة: {unreadMessagesCount}
                 </p>
               </div>
-              <button
-                type="button"
-                disabled={messagesLoading}
-                onClick={() => void loadContactMessages()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-800 dark:text-stone-200 hover:border-accent cursor-pointer disabled:opacity-60"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${messagesLoading ? 'animate-spin' : ''}`} />
-                <span>تحديث الرسائل</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={contactMessages.length === 0}
+                  onClick={handleExportMessagesCsv}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-800 dark:text-stone-200 hover:border-stone-900 cursor-pointer disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>تصدير CSV</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={messagesLoading}
+                  onClick={() => void loadContactMessages()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-800 dark:text-stone-200 hover:border-accent cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${messagesLoading ? 'animate-spin' : ''}`} />
+                  <span>تحديث الرسائل</span>
+                </button>
+              </div>
             </div>
 
             {/* Filter tabs */}
@@ -1058,13 +1175,21 @@ export function AdminWorkspace({
           </div>
         )}
 
-        {/* Section 1B: Registered Users & Live Interactions Log */}
+        {/* Section 1B: Registered Users, Roles & Live Interactions Log */}
         {section === 'audience' && (
           <AdminAudiencePanel
             users={registeredUsers}
+            admins={admins}
             interactions={interactions}
             loading={audienceLoading}
-            onRefresh={() => void loadAudience()}
+            currentUserUid={user?.uid}
+            canManageRoles={isFullAdmin}
+            onRefresh={() => {
+              void loadAudience();
+              fetchAdmins().then(setAdmins).catch(() => {});
+            }}
+            onChangeUserRole={handleChangeUserRole}
+            onAddManualAdmin={handleAddAdminMember}
           />
         )}
 
@@ -1660,75 +1785,121 @@ export function AdminWorkspace({
               )}
             </div>
 
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
-              <h2 className="font-display text-lg font-extrabold text-navy dark:text-white">المشرفون الإضافيون</h2>
-              <form onSubmit={handleAddAdmin} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <input
-                  type="text"
-                  required
-                  value={newAdminUid}
-                  onChange={(e) => setNewAdminUid(e.target.value)}
-                  placeholder="Firebase UID"
-                  dir="ltr"
-                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm"
-                />
-                <input
-                  type="email"
-                  required
-                  value={newAdminEmail}
-                  onChange={(e) => setNewAdminEmail(e.target.value)}
-                  placeholder="البريد الإلكتروني"
-                  dir="ltr"
-                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm"
-                />
-                <div className="flex gap-2">
+            {isFullAdmin && (
+              <div className="bg-white dark:bg-[#1a1918] border border-stone-200 dark:border-stone-800 rounded-lg p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-lg font-extrabold text-stone-900 dark:text-stone-50">
+                      طاقم الإشراف والأدوار ({admins.length})
+                    </h2>
+                    <p className="text-xs text-stone-500 mt-0.5">
+                      يمكنك أيضاً تغيير أدوار جميع المستخدمين المسجلين مباشرة من قسم «المستخدمون والأدوار».
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSection('audience')}
+                    className="text-xs font-bold text-accent hover:underline cursor-pointer"
+                  >
+                    فتح جدول المستخدمين ←
+                  </button>
+                </div>
+                <form onSubmit={handleAddAdmin} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <input
+                    type="text"
+                    required
+                    value={newAdminUid}
+                    onChange={(e) => setNewAdminUid(e.target.value)}
+                    placeholder="Firebase UID"
+                    dir="ltr"
+                    className="rounded-md border border-stone-300 dark:border-stone-700 bg-transparent px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="email"
+                    required
+                    value={newAdminEmail}
+                    onChange={(e) => setNewAdminEmail(e.target.value)}
+                    placeholder="البريد الإلكتروني"
+                    dir="ltr"
+                    className="rounded-md border border-stone-300 dark:border-stone-700 bg-transparent px-3 py-2 text-sm"
+                  />
                   <input
                     type="text"
                     required
                     value={newAdminName}
                     onChange={(e) => setNewAdminName(e.target.value)}
                     placeholder="الاسم"
-                    className="flex-1 min-w-0 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm"
+                    className="rounded-md border border-stone-300 dark:border-stone-700 bg-transparent px-3 py-2 text-sm"
                   />
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="px-4 py-2 rounded-xl bg-navy dark:bg-accent text-white text-xs font-bold cursor-pointer"
-                  >
-                    إضافة
-                  </button>
-                </div>
-              </form>
-              {admins.length > 0 && (
-                <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {admins.map((adm) => (
-                    <li key={adm.uid} className="py-2.5 flex items-center justify-between text-sm">
-                      <div>
-                        <span className="font-bold">{adm.displayName}</span>
-                        <span className="text-xs text-slate-500 mr-2" dir="ltr">{adm.email}</span>
-                      </div>
-                      {user?.uid !== adm.uid && (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              await removeAdminMember(adm.uid);
-                              setAdmins((p) => p.filter((x) => x.uid !== adm.uid));
-                              showMsg(true, 'تمت إزالة المشرف.');
-                            } catch (err) {
-                              showMsg(false, err instanceof Error ? err.message : 'تعذر إزالة المشرف.');
-                            }
-                          }}
-                          className="text-xs font-bold text-accent hover:underline cursor-pointer"
-                        >
-                          إزالة
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+                  <div className="flex gap-2">
+                    <select
+                      value={newAdminRole}
+                      onChange={(e) => setNewAdminRole(e.target.value as StaffRole)}
+                      className="flex-1 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#1a1918] px-2.5 py-2 text-xs font-bold"
+                    >
+                      <option value="admin">مشرف عام</option>
+                      <option value="editor">محرر أخبار</option>
+                      <option value="moderator">مراقب تعليقات</option>
+                    </select>
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="px-4 py-2 rounded-md bg-stone-900 dark:bg-accent text-white text-xs font-bold cursor-pointer"
+                    >
+                      إضافة
+                    </button>
+                  </div>
+                </form>
+                {admins.length > 0 && (
+                  <ul className="divide-y divide-stone-100 dark:divide-stone-800">
+                    {admins.map((adm) => {
+                      const admRole: StaffRole =
+                        adm.role === 'editor' || adm.role === 'moderator' ? adm.role : 'admin';
+                      return (
+                        <li key={adm.uid} className="py-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+                          <div>
+                            <span className="font-bold text-stone-900 dark:text-stone-100">{adm.displayName}</span>
+                            <span className="text-xs text-stone-500 mr-2" dir="ltr">{adm.email}</span>
+                          </div>
+                          {user?.uid !== adm.uid ? (
+                            <div className="flex items-center gap-2">
+                              <select
+                                value={admRole}
+                                onChange={(e) =>
+                                  void handleChangeUserRole(
+                                    { uid: adm.uid, email: adm.email, displayName: adm.displayName },
+                                    e.target.value as StaffRole,
+                                  )
+                                }
+                                className="rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#1a1918] px-2.5 py-1 text-xs font-bold cursor-pointer"
+                              >
+                                <option value="admin">مشرف عام</option>
+                                <option value="editor">محرر أخبار</option>
+                                <option value="moderator">مراقب تعليقات</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleChangeUserRole(
+                                    { uid: adm.uid, email: adm.email, displayName: adm.displayName },
+                                    'reader',
+                                  )
+                                }
+                                className="text-xs font-bold text-accent hover:underline cursor-pointer"
+                              >
+                                إزالة
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-xs font-bold text-stone-500">{ROLE_META[admRole].label} (أنت)</span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -49,25 +49,42 @@ const BING_QUERIES: Array<{ query: string; categoryHint?: string }> = [
   { query: 'تعطيل الدراسة بسبب الطقس مصر', categoryHint: 'مدارس ومصروفات' },
   { query: 'أحدث الهواتف الذكية آيفون سامسونج ذكاء اصطناعي', categoryHint: 'تكنولوجيا' },
   { query: 'مهرجان القاهرة الرياضة أنشطة وفعاليات وزارة التعليم', categoryHint: 'أنشطة وفعاليات' },
+  { query: 'وزارة التربية والتعليم التقييمات الأسبوعية والنماذج الاسترشادية', categoryHint: 'أخبار الوزارة' },
+  { query: 'تنسيق الجامعات والكليات الخاصة والأهلية مصر', categoryHint: 'البكالوريا والثانوية' },
+  { query: 'أسعار السيارات الجديدة والمستعملة في مصر اليوم', categoryHint: 'اقتصاد وأعمال' },
+  { query: 'أخبار الكرة العالمية دوري أبطال أوروبا ميسي رونالدو', categoryHint: 'رياضة' },
+  { query: 'اكتشافات طبية جديدة أدوية وعلاجات اليوم', categoryHint: 'صحة وعلوم' },
 ];
 
 // Direct publisher RSS feeds verified HTTP 200 live & fresh (Egyptian + International Arabic newsrooms)
 const DIRECT_RSS_FEEDS: Array<{ source: string; url: string; categoryHint?: string }> = [
   // International Arabic Newsrooms (World, Economy, Tech, Sports, Science, Culture)
-  { source: 'BBC عربي', url: 'https://feeds.bbci.co.uk/arabic/rss.xml', categoryHint: 'عالمي ودولي' },
+  { source: 'BBC عربي', url: 'https://feeds.bbci.co.uk/arabic/middleeast/rss.xml', categoryHint: 'عالمي ودولي' },
+  { source: 'BBC عربي', url: 'https://feeds.bbci.co.uk/arabic/world/rss.xml', categoryHint: 'عالمي ودولي' },
+  { source: 'BBC عربي', url: 'https://feeds.bbci.co.uk/arabic/business/rss.xml', categoryHint: 'اقتصاد وأعمال' },
+  { source: 'BBC عربي', url: 'https://feeds.bbci.co.uk/arabic/scienceandtech/rss.xml', categoryHint: 'تكنولوجيا' },
   { source: 'الجزيرة نت', url: 'https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9', categoryHint: 'عالمي ودولي' },
   { source: 'سكاي نيوز عربية', url: 'https://www.skynewsarabia.com/rss', categoryHint: 'عالمي ودولي' },
+  { source: 'سكاي نيوز عربية', url: 'https://www.skynewsarabia.com/rss/world.xml', categoryHint: 'عالمي ودولي' },
+  { source: 'سكاي نيوز عربية', url: 'https://www.skynewsarabia.com/rss/middle-east.xml', categoryHint: 'عالمي ودولي' },
+  { source: 'سكاي نيوز عربية', url: 'https://www.skynewsarabia.com/rss/business.xml', categoryHint: 'اقتصاد وأعمال' },
+  { source: 'سكاي نيوز عربية', url: 'https://www.skynewsarabia.com/rss/sport.xml', categoryHint: 'رياضة' },
+  { source: 'سكاي نيوز عربية', url: 'https://www.skynewsarabia.com/rss/varieties.xml', categoryHint: 'منوعات وطقس' },
   { source: 'DW عربية', url: 'https://rss.dw.com/xml/rss-ar-all', categoryHint: 'عالمي ودولي' },
   { source: 'CNN بالعربية', url: 'https://arabic.cnn.com/api/v1/rss/rss.xml', categoryHint: 'عالمي ودولي' },
   { source: 'RT Arabic', url: 'https://arabic.rt.com/rss/', categoryHint: 'عالمي ودولي' },
-  // Egyptian Newsrooms (General, Sports, Economy, World, Arts, Education)
+  // Egyptian Newsrooms (General, Sports, Economy, World, Arts, Crime, Education)
   { source: 'صدى البلد', url: 'https://www.elbalad.news/rss.aspx?id=1', categoryHint: 'أخبار مصر' },
   { source: 'صدى البلد', url: 'https://www.elbalad.news/rss.aspx?id=2', categoryHint: 'رياضة' },
   { source: 'صدى البلد', url: 'https://www.elbalad.news/rss.aspx?id=6', categoryHint: 'اقتصاد وأعمال' },
   { source: 'صدى البلد', url: 'https://www.elbalad.news/rss.aspx?id=4', categoryHint: 'عالمي ودولي' },
   { source: 'صدى البلد', url: 'https://www.elbalad.news/rss.aspx?id=3', categoryHint: 'فن وثقافة' },
   { source: 'مصراوي', url: 'https://www.masrawy.com/rss/feed/25/rss.aspx', categoryHint: 'أخبار مصر' },
-  { source: 'فيتو', url: 'https://www.vetogate.com/rss.aspx', categoryHint: 'أخبار مصر' },
+  { source: 'فيتو', url: 'https://www.vetogate.com/rss.aspx?id=1', categoryHint: 'أخبار مصر' },
+  { source: 'فيتو', url: 'https://www.vetogate.com/rss.aspx?id=2', categoryHint: 'رياضة' },
+  { source: 'فيتو', url: 'https://www.vetogate.com/rss.aspx?id=3', categoryHint: 'اقتصاد وأعمال' },
+  { source: 'فيتو', url: 'https://www.vetogate.com/rss.aspx?id=4', categoryHint: 'فن وثقافة' },
+  { source: 'فيتو', url: 'https://www.vetogate.com/rss.aspx?id=5', categoryHint: 'حوادث وقضاء' },
   { source: 'كشكول', url: 'https://www.kashqol.com/rss.aspx', categoryHint: 'أخبار مصر' },
   { source: 'القاهرة 24', url: 'https://www.cairo24.com/rss.aspx', categoryHint: 'أخبار مصر' },
 ];
@@ -102,8 +119,8 @@ const BLOCKED_CLOUDFLARE_DOMAINS = [
 ];
 
 const MAX_ARTICLE_AGE_DAYS = 14;
-const MAX_TOTAL_ARTICLES = 260;
-const MAX_PER_CATEGORY = 26;
+const MAX_TOTAL_ARTICLES = 420;
+const MAX_PER_CATEGORY = 40;
 
 interface RawRepoItem {
   title?: string;

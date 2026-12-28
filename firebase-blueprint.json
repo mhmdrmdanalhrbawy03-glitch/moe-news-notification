@@ -100,13 +100,22 @@
         "category": {
           "type": "string",
           "enum": [
+            "أخبار مصر",
+            "عالمي ودولي",
+            "اقتصاد وأعمال",
+            "رياضة",
+            "تكنولوجيا",
+            "فن وثقافة",
+            "صحة وعلوم",
+            "منوعات وطقس",
+            "حوادث وقضاء",
+            "أخبار الوزارة",
             "امتحانات",
             "المعلمون والوظائف",
             "البكالوريا والثانوية",
             "مدارس ومصروفات",
             "قرارات وبيانات",
-            "أنشطة وفعاليات",
-            "أخبار الوزارة"
+            "أنشطة وفعاليات"
           ],
           "description": "Portal section category."
         },
@@ -365,6 +374,11 @@
           "minLength": 1,
           "maxLength": 120,
           "description": "Admin label."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "editor", "moderator"],
+          "description": "Assigned staff role inside the editorial dashboard."
         },
         "addedBy": {
           "type": "string",

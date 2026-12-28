@@ -4,12 +4,12 @@ import {
   BellRing,
   ChevronLeft,
   FileText,
+  Headphones,
   History,
   Newspaper,
   Plus,
   Radio,
   RefreshCw,
-  Search,
   ShieldCheck,
   Star,
   Trash2,
@@ -32,6 +32,7 @@ import { LiveTimelineModal } from './LiveTimelineModal';
 import { MarketPulseSnapshot } from './MarketShareModal';
 import { KeywordWatchlistWidget, TrendingClustersWidget } from './NewsroomSidebarWidgets';
 import { NewsStoriesStrip } from './NewsStoriesStrip';
+import { PrayerTimesWidget } from './PrayerTimesWidget';
 
 const FAV_CATS_KEY = 'moe-news-fav-categories';
 
@@ -67,6 +68,7 @@ interface HomePageProps {
   onToggleFollowCategory: (category: string) => void;
   onMarketPulseUpdate?: (snapshot: MarketPulseSnapshot) => void;
   onOpenQuickPublish: () => void;
+  onStartAudioBriefing?: () => void;
 }
 
 export function HomePage({
@@ -82,13 +84,14 @@ export function HomePage({
   readingHistory = [],
   onClearHistory,
   onRefresh,
-  onOpenSearch,
+  onOpenSearch: _onOpenSearch,
   onNavigate,
   onOpenArticle,
   onToggleBookmark,
   onToggleFollowCategory,
   onMarketPulseUpdate,
   onOpenQuickPublish,
+  onStartAudioBriefing,
 }: HomePageProps) {
   const [cairoTime, setCairoTime] = useState<string>(() =>
     new Date().toLocaleTimeString('ar-EG', {
@@ -234,6 +237,18 @@ export function HomePage({
               <Newspaper className="w-3.5 h-3.5" />
               <span>نشرة اليوم</span>
             </button>
+
+            {onStartAudioBriefing && (
+              <button
+                type="button"
+                onClick={onStartAudioBriefing}
+                className="h-8 px-3 inline-flex items-center gap-1.5 rounded-md border border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-200 text-xs font-bold hover:border-accent hover:text-accent transition-colors cursor-pointer"
+                title="استمع لأهم 8 أخبار الآن"
+              >
+                <Headphones className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">استمع للنشرة</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -736,6 +751,9 @@ export function HomePage({
             articles={visibleArticles}
             onSearchKeyword={(kw) => onNavigate('explore', 'all', kw)}
           />
+
+          {/* Live Egyptian Prayer Times */}
+          <PrayerTimesWidget />
 
           {/* Real Multi-Source Trending Clusters */}
           <TrendingClustersWidget

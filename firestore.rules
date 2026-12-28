@@ -39,10 +39,24 @@ service cloud.firestore {
       ];
     }
 
+    function hasAdminDoc() {
+      return isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function staffRole() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('role', 'admin');
+    }
+
     function isAdmin() {
-      return isBootstrapAdmin() || (
-        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
+      return isBootstrapAdmin() || (hasAdminDoc() && staffRole() == 'admin');
+    }
+
+    function isEditor() {
+      return isAdmin() || (hasAdminDoc() && staffRole() == 'editor');
+    }
+
+    function isModerator() {
+      return isAdmin() || (hasAdminDoc() && staffRole() == 'moderator');
     }
 
     function isBoundedString(val, minLen, maxLen) {
@@ -182,14 +196,14 @@ service cloud.firestore {
 
     function isValidAdminMember(data, uid) {
       return data.keys().hasAll(['uid', 'email', 'displayName', 'addedBy', 'createdAt'])
-        && data.keys().hasOnly(['uid', 'email', 'displayName', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'addedBy', 'createdAt'])
         && isValidId(data.uid)
         && data.uid == uid
-        && isBoundedString(data.email, 3, 180)
+        && isBoundedString(data.email, 0, 180)
         && isBoundedString(data.displayName, 1, 120)
+        && (!('role' in data) || data.role in ['admin', 'editor', 'moderator'])
         && isValidId(data.addedBy)
-        && data.addedBy == request.auth.uid
-        && data.createdAt == request.time;
+        && data.createdAt is timestamp;
     }
 
     function isValidNotification(data) {
@@ -294,13 +308,13 @@ service cloud.firestore {
 
     // ---------- /articles/{articleId} ----------
     match /articles/{articleId} {
-      allow get: if isValidId(articleId) && (existing().status == 'published' || isAdmin());
-      allow list: if resource.data.status == 'published' || isAdmin();
+      allow get: if isValidId(articleId) && (existing().status == 'published' || isEditor());
+      allow list: if resource.data.status == 'published' || isEditor();
       allow create: if isVerified() && isValidId(articleId)
         && isValidArticle(incoming())
         && incoming().authorId == request.auth.uid
         && incoming().createdAt == request.time
-        && isAdmin();
+        && isEditor();
       allow update: if isVerified() && isValidId(articleId)
         && isValidArticle(incoming())
         && incoming().authorId == existing().authorId
@@ -309,8 +323,8 @@ service cloud.firestore {
           'title', 'excerpt', 'body', 'source', 'category',
           'link', 'image', 'status', 'isBreaking', 'isPinned', 'updatedAt'
         ])
-        && isAdmin();
-      allow delete: if isVerified() && isValidId(articleId) && isAdmin();
+        && isEditor();
+      allow delete: if isVerified() && isValidId(articleId) && isEditor();
     }
 
     // ---------- /users/{userId} (Strict PII Isolation) ----------
@@ -341,8 +355,8 @@ service cloud.firestore {
 
     // ---------- /comments/{commentId} ----------
     match /comments/{commentId} {
-      allow get: if isValidId(commentId) && (existing().status == 'visible' || isAdmin());
-      allow list: if resource.data.status == 'visible' || isAdmin();
+      allow get: if isValidId(commentId) && (existing().status == 'visible' || isModerator());
+      allow list: if resource.data.status == 'visible' || isModerator();
       allow create: if isSignedIn() && isValidId(commentId)
         && isValidComment(incoming())
         && incoming().authorId == request.auth.uid
@@ -353,9 +367,9 @@ service cloud.firestore {
         && incoming().articleId == existing().articleId
         && incoming().authorId == existing().authorId
         && incoming().createdAt == existing().createdAt
-        && (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status']));
+        && (isModerator() && incoming().diff(existing()).affectedKeys().hasOnly(['status']));
       allow delete: if isSignedIn() && isValidId(commentId)
-        && (existing().authorId == request.auth.uid || isAdmin());
+        && (existing().authorId == request.auth.uid || isModerator());
     }
 
     // ---------- /admins/{uid} ----------
@@ -364,8 +378,18 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isVerified() && isValidId(uid)
         && isValidAdminMember(incoming(), uid)
+        && incoming().addedBy == request.auth.uid
+        && incoming().createdAt == request.time
         && isAdmin();
-      allow update: if false;
+      allow update: if isVerified() && isValidId(uid)
+        && isValidAdminMember(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().addedBy == existing().addedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName'])
+        && uid != request.auth.uid
+        && isAdmin();
       allow delete: if isVerified() && isValidId(uid) && isAdmin() && uid != request.auth.uid;
     }
 
@@ -377,9 +401,9 @@ service cloud.firestore {
         && isValidNotification(incoming())
         && incoming().authorId == request.auth.uid
         && incoming().createdAt == request.time
-        && isAdmin();
+        && isEditor();
       allow update: if false;
-      allow delete: if isVerified() && isValidId(notificationId) && isAdmin();
+      allow delete: if isVerified() && isValidId(notificationId) && isEditor();
     }
 
     // ---------- /analytics/summary (Admin read, bounded +1 counter updates) ----------
@@ -449,10 +473,10 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(eventId);
     }
 
-    // ---------- /contactMessages/{messageId} (Public submit, Admin-only inbox) ----------
+    // ---------- /contactMessages/{messageId} (Public submit, Admin/Moderator inbox) ----------
     match /contactMessages/{messageId} {
-      allow get: if isValidId(messageId) && isAdmin();
-      allow list: if isAdmin();
+      allow get: if isValidId(messageId) && isModerator();
+      allow list: if isModerator();
       allow create: if isValidId(messageId)
         && isValidContactMessage(incoming())
         && incoming().status == 'new'
@@ -468,8 +492,8 @@ service cloud.firestore {
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
-        && isAdmin();
-      allow delete: if isVerified() && isValidId(messageId) && isAdmin();
+        && isModerator();
+      allow delete: if isVerified() && isValidId(messageId) && isModerator();
     }
   }
 }

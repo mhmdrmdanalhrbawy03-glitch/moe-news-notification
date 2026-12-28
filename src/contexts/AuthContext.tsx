@@ -13,7 +13,7 @@ import {
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db, ensureAuthPersistence, googleProvider } from '../lib/firebase';
 import { logInteractionEvent } from '../services/analyticsService';
-import { isBootstrapAdminEmail, SCHEMA_LIMITS } from '../types';
+import { isBootstrapAdminEmail, SCHEMA_LIMITS, StaffRole, UserRole } from '../types';
 
 const LOCAL_PROFILE_KEY = 'moe-news-reader-profile';
 
@@ -30,6 +30,7 @@ interface AuthContextValue {
   profileMeta: LocalProfileMeta | null;
   authReady: boolean;
   isAdmin: boolean;
+  userRole: UserRole;
   isSigningIn: boolean;
   authError: string | null;
   authModalOpen: boolean;
@@ -202,14 +203,19 @@ async function syncUserProfile(
   return meta;
 }
 
-async function checkIsAdmin(currentUser: User): Promise<boolean> {
-  if (!currentUser.emailVerified) return false;
-  if (isBootstrapAdminEmail(currentUser.email)) return true;
+async function resolveUserRole(currentUser: User): Promise<UserRole> {
+  if (!currentUser.emailVerified) return 'reader';
+  if (isBootstrapAdminEmail(currentUser.email)) return 'owner';
   try {
     const snap = await getDoc(doc(db, 'admins', currentUser.uid));
-    return snap.exists();
+    if (!snap.exists()) return 'reader';
+    const rawRole = snap.data().role as StaffRole | undefined;
+    if (rawRole === 'editor' || rawRole === 'moderator' || rawRole === 'admin') {
+      return rawRole;
+    }
+    return 'admin';
   } catch {
-    return false;
+    return 'reader';
   }
 }
 
@@ -217,10 +223,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profileMeta, setProfileMeta] = useState<LocalProfileMeta | null>(() => readLocalProfile());
   const [authReady, setAuthReady] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [userRole, setUserRole] = useState<UserRole>('reader');
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const isAdmin = userRole !== 'reader';
 
   useEffect(() => {
     let active = true;
@@ -234,11 +241,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const meta = await syncUserProfile(nextUser);
           if (!active) return;
           setProfileMeta(meta);
-          const adminStatus = await checkIsAdmin(nextUser);
+          const role = await resolveUserRole(nextUser);
           if (!active) return;
-          setIsAdmin(adminStatus);
+          setUserRole(role);
         } else {
-          setIsAdmin(false);
+          setUserRole('reader');
           setProfileMeta(null);
           try {
             localStorage.removeItem(LOCAL_PROFILE_KEY);
@@ -501,6 +508,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         profileMeta,
         authReady,
         isAdmin,
+        userRole,
         isSigningIn,
         authError,
         authModalOpen,
