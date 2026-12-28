@@ -33,9 +33,10 @@ interface NavbarProps {
 
 const NAV_ITEMS: Array<{ id: AppPage; label: string }> = [
   { id: 'home', label: 'الرئيسية' },
-  { id: 'explore', label: 'الأقسام والأرشيف' },
+  { id: 'explore', label: 'الأقسام' },
   { id: 'notifications', label: 'الإشعارات' },
   { id: 'saved', label: 'المحفوظات' },
+  { id: 'contact', label: 'تواصل معنا' },
 ];
 
 export function Navbar({
@@ -92,24 +93,24 @@ export function Navbar({
 
   return (
     <>
-      <header className="sticky top-0 z-40 bg-navy text-white border-b border-white/10 shadow-md">
+      <header className="sticky top-0 z-40 bg-[#fbf9f5]/95 dark:bg-[#111110]/95 backdrop-blur-md text-stone-900 dark:text-stone-100 border-b border-stone-200 dark:border-stone-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          {/* Zone 1: Single-line Brand Wordmark */}
+          {/* Zone 1: Clean Broadsheet Wordmark */}
           <button
             type="button"
             onClick={() => onNavigate('home')}
             className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer group"
           >
-            <span className="w-8 h-8 rounded-md bg-accent text-white flex items-center justify-center shrink-0">
+            <span className="w-8 h-8 rounded bg-stone-900 dark:bg-stone-100 text-stone-50 dark:text-stone-900 flex items-center justify-center shrink-0 group-hover:bg-accent group-hover:text-white transition-colors">
               <Newspaper className="w-4 h-4" />
             </span>
-            <span className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-white group-hover:text-red-200 transition-colors">
+            <span className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-50 group-hover:text-accent transition-colors">
               {portalTitle}
             </span>
           </button>
 
-          {/* Zone 2: Concise single-line nav links */}
-          <nav className="hidden lg:flex items-center gap-6 text-sm font-semibold">
+          {/* Zone 2: Concise single-line nav links with editorial underline */}
+          <nav className="hidden lg:flex items-center gap-6 text-[13px] font-semibold">
             {visibleNav.map((item) => {
               const active = activePage === item.id;
               return (
@@ -118,7 +119,9 @@ export function Navbar({
                   type="button"
                   onClick={() => onNavigate(item.id)}
                   className={`relative py-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
-                    active ? 'text-white font-bold' : 'text-slate-300 hover:text-white'
+                    active
+                      ? 'text-stone-900 dark:text-stone-50 font-extrabold'
+                      : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
                   }`}
                 >
                   <span>{item.label}</span>
@@ -128,19 +131,19 @@ export function Navbar({
                     </span>
                   )}
                   {active && (
-                    <span className="absolute inset-x-0 -bottom-[12px] h-[3px] bg-accent" />
+                    <span className="absolute inset-x-0 -bottom-[14px] h-[2px] bg-accent" />
                   )}
                 </button>
               );
             })}
           </nav>
 
-          {/* Zone 3: Quick Actions + Primary Auth */}
+          {/* Zone 3: Minimal Quick Actions + Auth */}
           <div className="flex items-center gap-2 shrink-0 relative">
             <button
               type="button"
               onClick={onOpenSearch}
-              className="h-9 w-9 sm:w-auto sm:px-3 inline-flex items-center justify-center gap-2 rounded-lg bg-navy-light border border-white/15 text-slate-200 hover:text-white hover:border-gold transition-colors cursor-pointer shrink-0"
+              className="h-9 w-9 sm:w-auto sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-stone-900 dark:hover:border-stone-300 hover:text-stone-900 dark:hover:text-stone-50 transition-colors cursor-pointer shrink-0"
               title="بحث سريع (Ctrl+K)"
               aria-label="بحث سريع"
             >
@@ -151,7 +154,7 @@ export function Navbar({
             <button
               type="button"
               onClick={onToggleDark}
-              className="h-9 w-9 inline-flex items-center justify-center rounded-lg bg-navy-light border border-white/15 text-slate-200 hover:text-gold hover:border-gold transition-colors cursor-pointer shrink-0"
+              className="h-9 w-9 inline-flex items-center justify-center rounded-md border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-stone-900 dark:hover:border-stone-300 transition-colors cursor-pointer shrink-0"
               aria-label={dark ? 'الوضع النهاري' : 'الوضع الليلي'}
               title={dark ? 'الوضع النهاري' : 'الوضع الليلي'}
             >
@@ -160,10 +163,10 @@ export function Navbar({
 
             {!user && !authReady && profileMeta ? (
               <div
-                className="inline-flex items-center gap-2 px-2.5 sm:px-3 h-9 text-sm font-bold text-slate-200 bg-navy-light border border-white/15 rounded-lg whitespace-nowrap shrink-0 opacity-85"
+                className="inline-flex items-center gap-2 px-2.5 sm:px-3 h-9 text-sm font-bold text-stone-600 dark:text-stone-300 border border-stone-300 dark:border-stone-700 rounded-md whitespace-nowrap shrink-0 opacity-85"
                 aria-label="جاري استعادة حسابك"
               >
-                <UserIcon className="w-4 h-4 text-gold shrink-0 animate-pulse" />
+                <UserIcon className="w-4 h-4 shrink-0" />
                 <span className="max-w-[96px] truncate hidden sm:inline">
                   {profileMeta.displayName.split(' ')[0]}
                 </span>
@@ -173,16 +176,16 @@ export function Navbar({
                 type="button"
                 onClick={openAuthModal}
                 disabled={isSigningIn}
-                className="inline-flex items-center gap-2 px-3.5 sm:px-4 h-9 text-xs sm:text-sm font-bold text-white bg-accent rounded-lg hover:bg-accent-dark transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-3.5 h-9 text-xs font-bold text-white bg-accent rounded-md hover:bg-accent-dark transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
               >
                 <UserIcon className="w-4 h-4 shrink-0" />
-                <span className="hidden sm:inline">{isSigningIn ? 'جاري الدخول...' : 'تسجيل الدخول'}</span>
+                <span className="hidden sm:inline">{isSigningIn ? 'جاري الدخول...' : 'دخول'}</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => setAccountOpen((prev) => !prev)}
-                className="inline-flex items-center gap-2 px-2.5 sm:px-3 h-9 text-sm font-bold text-white bg-navy-light border border-white/15 rounded-lg hover:border-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 px-2.5 h-9 text-xs font-bold text-stone-900 dark:text-stone-100 border border-stone-300 dark:border-stone-700 rounded-md hover:border-accent transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 aria-expanded={accountOpen}
               >
                 {user.photoURL ? (
@@ -193,7 +196,7 @@ export function Navbar({
                     className="w-6 h-6 rounded-full object-cover shrink-0"
                   />
                 ) : (
-                  <UserIcon className="w-4 h-4 text-gold shrink-0" />
+                  <UserIcon className="w-4 h-4 shrink-0" />
                 )}
                 <span className="max-w-[96px] truncate hidden sm:inline">
                   {shownName.split(' ')[0]}
@@ -205,7 +208,7 @@ export function Navbar({
             <button
               type="button"
               onClick={() => setMobileOpen((prev) => !prev)}
-              className="lg:hidden h-9 w-9 rounded-lg bg-navy-light border border-white/15 text-white flex items-center justify-center cursor-pointer"
+              className="lg:hidden h-9 w-9 rounded-md border border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-100 flex items-center justify-center cursor-pointer"
               aria-label="القائمة"
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -312,7 +315,7 @@ export function Navbar({
 
         {/* Mobile Navigation Drawer */}
         {mobileOpen && (
-          <div className="lg:hidden border-t border-white/10 bg-navy-light px-4 py-3 space-y-1">
+          <div className="lg:hidden border-t border-stone-200 dark:border-stone-800 bg-[#fbf9f5] dark:bg-[#161514] px-4 py-3 space-y-1">
             {visibleNav.map((item) => {
               const active = activePage === item.id;
               return (
@@ -323,19 +326,27 @@ export function Navbar({
                     setMobileOpen(false);
                     onNavigate(item.id);
                   }}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-bold cursor-pointer ${
-                    active ? 'bg-accent text-white' : 'text-slate-200 hover:bg-white/10'
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-md text-sm font-bold cursor-pointer ${
+                    active
+                      ? 'bg-stone-900 dark:bg-stone-100 text-stone-50 dark:text-stone-900'
+                      : 'text-stone-700 dark:text-stone-300 hover:bg-stone-200/60 dark:hover:bg-stone-800'
                   }`}
                 >
                   <span>{item.label}</span>
                   {item.id === 'notifications' && unreadNotifCount > 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-white text-navy text-[11px] tabular-nums">
+                    <span className="px-2 py-0.5 rounded-full bg-accent text-white text-[11px] tabular-nums">
                       {unreadNotifCount}
                     </span>
                   )}
                 </button>
               );
             })}
+            <div className="pt-2 mt-2 border-t border-stone-200 dark:border-stone-800 flex flex-wrap gap-x-4 gap-y-2 px-2 text-xs font-semibold text-stone-600 dark:text-stone-400">
+              <button type="button" onClick={() => { setMobileOpen(false); onNavigate('about'); }} className="hover:text-accent cursor-pointer">من نحن</button>
+              <button type="button" onClick={() => { setMobileOpen(false); onNavigate('developer'); }} className="hover:text-accent cursor-pointer">عن المطور</button>
+              <button type="button" onClick={() => { setMobileOpen(false); onNavigate('privacy'); }} className="hover:text-accent cursor-pointer">الخصوصية</button>
+              <button type="button" onClick={() => { setMobileOpen(false); onNavigate('terms'); }} className="hover:text-accent cursor-pointer">سياسة الاستخدام</button>
+            </div>
             {isAdmin && (
               <button
                 type="button"
@@ -343,7 +354,7 @@ export function Navbar({
                   setMobileOpen(false);
                   onOpenQuickPublish();
                 }}
-                className="w-full flex items-center justify-center gap-2 mt-2 px-3.5 py-2.5 rounded-lg bg-accent text-white text-sm font-bold cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 mt-2 px-3.5 py-2.5 rounded-md bg-accent text-white text-sm font-bold cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 نشر خبر جديد

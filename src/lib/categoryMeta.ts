@@ -1,4 +1,14 @@
-export type AppPage = 'home' | 'explore' | 'notifications' | 'saved' | 'admin';
+export type AppPage =
+  | 'home'
+  | 'explore'
+  | 'notifications'
+  | 'saved'
+  | 'admin'
+  | 'about'
+  | 'privacy'
+  | 'terms'
+  | 'developer'
+  | 'contact';
 
 export const CATEGORY_META: Record<string, { color: string; desc: string }> = {
   'أخبار مصر': {

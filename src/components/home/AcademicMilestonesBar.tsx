@@ -23,27 +23,25 @@ export function AcademicMilestonesBar() {
   if (upcoming.length === 0) return null;
 
   return (
-    <section className="bg-navy text-white rounded-xl border border-white/10 overflow-hidden shadow-sm">
-      <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
-        <div className="md:col-span-3 px-4 py-3 bg-navy-light border-b md:border-b-0 md:border-l border-white/10 flex items-center gap-2.5">
-          <span className="w-8 h-8 rounded-lg bg-gold/20 text-gold flex items-center justify-center shrink-0">
-            <CalendarClock className="w-4 h-4" />
-          </span>
+    <section className="border-y border-stone-300 dark:border-stone-800 py-3.5">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+        <div className="md:col-span-3 flex items-center gap-2.5">
+          <CalendarClock className="w-4 h-4 text-accent shrink-0" />
           <div className="min-w-0">
-            <p className="font-display text-xs font-extrabold text-white">أبرز المواعيد الدراسية</p>
-            <p className="text-[11px] text-slate-300">خريطة العام 2026 / 2027</p>
+            <p className="font-display text-xs font-extrabold text-stone-900 dark:text-stone-100">أبرز المواعيد الدراسية</p>
+            <p className="text-[11px] text-stone-500 dark:text-stone-400">خريطة العام 2026 / 2027</p>
           </div>
         </div>
-        <div className="md:col-span-9 grid grid-cols-2 lg:grid-cols-4 divide-x divide-x-reverse divide-white/10">
+        <div className="md:col-span-9 grid grid-cols-2 lg:grid-cols-4 gap-4 md:divide-x md:divide-x-reverse md:divide-stone-200 dark:md:divide-stone-800">
           {upcoming.slice(0, 4).map((item) => (
-            <div key={item.label} className="px-4 py-3 flex flex-col justify-center gap-0.5">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-[11px] font-bold text-gold tabular-nums">
+            <div key={item.label} className="md:pr-4 first:pr-0 flex flex-col justify-center gap-0.5">
+              <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                <span className="font-bold text-accent tabular-nums">
                   {item.diffDays === 0 ? 'اليوم' : `بعد ${item.diffDays} يوم`}
                 </span>
-                <span className="text-[10px] text-slate-400">{item.note}</span>
+                <span className="text-stone-500 dark:text-stone-400">{item.note}</span>
               </div>
-              <p className="text-xs font-bold text-white truncate">{item.label}</p>
+              <p className="text-xs font-bold text-stone-900 dark:text-stone-100 truncate">{item.label}</p>
             </div>
           ))}
         </div>

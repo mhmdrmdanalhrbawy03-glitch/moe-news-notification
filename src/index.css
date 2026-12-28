@@ -4,11 +4,12 @@
 @theme {
   --font-display: "Alexandria", "IBM Plex Sans Arabic", system-ui, sans-serif;
   --font-sans: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
-  --color-navy: #071426;
-  --color-navy-light: #10233d;
-  --color-accent: #c8102e;
-  --color-accent-dark: #9e0b22;
-  --color-gold: #c9971c;
+  --color-navy: #1c1917;
+  --color-navy-light: #292524;
+  --color-paper: #fbf9f5;
+  --color-accent: #a61c24;
+  --color-accent-dark: #84151c;
+  --color-gold: #a16207;
 }
 
 @layer base {

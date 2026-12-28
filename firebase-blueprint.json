@@ -29,6 +29,30 @@
           "maxLength": 100,
           "description": "Editorial credit line."
         },
+        "contactPhone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 24,
+          "description": "Optional public contact phone number set by the owner."
+        },
+        "contactEmail": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 180,
+          "description": "Optional public contact email address set by the owner."
+        },
+        "developerName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Optional developer display name."
+        },
+        "developerBio": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Optional short bio shown on the developer page."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
@@ -467,6 +491,22 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["type", "userId", "userName", "userContact", "authMethod", "articleId", "articleTitle", "detail", "visitorId", "createdAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Visitor inquiry submitted via the Contact Us form and readable strictly by admins.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 0, "maxLength": 24 },
+        "email": { "type": "string", "minLength": 0, "maxLength": 180 },
+        "subject": { "type": "string", "minLength": 0, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["new", "read", "replied"] },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "email", "subject", "message", "status", "userId", "createdAt"]
     }
   },
   "firestore": {
@@ -513,6 +553,10 @@
     "/interactions/{eventId}": {
       "schema": { "$ref": "#/entities/InteractionEvent" },
       "description": "Admin-only interaction log capturing who visited, read, shared, commented, or logged in."
+    },
+    "/contactMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Publicly submittable Contact Us messages, strictly isolated for admin review."
     }
   }
 }

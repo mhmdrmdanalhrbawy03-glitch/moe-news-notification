@@ -56,29 +56,29 @@ export function HeroCarousel({ slides, pinnedSet, onSelectArticle }: HeroCarouse
       onMouseLeave={() => setHovered(false)}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className="relative rounded-xl overflow-hidden bg-navy aspect-[16/10] sm:aspect-[16/9] lg:h-full lg:min-h-[410px] group border border-slate-200 dark:border-slate-800 shadow-sm"
+      className="relative rounded-lg overflow-hidden bg-stone-900 aspect-[16/10] sm:aspect-[16/9] lg:h-full lg:min-h-[420px] group"
     >
       <NewsImage
         src={active.image}
         alt={active.title}
         category={active.category}
-        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+        className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
       />
 
-      {/* Strong Deep Navy broadcast scrim */}
+      {/* Clean Editorial Scrim */}
       <div
-        className="absolute inset-0 bg-gradient-to-t from-[#0b192c] via-[#0b192c]/50 to-[#0b192c]/10"
+        className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent"
         aria-hidden="true"
       />
 
       {/* Top row: category & pinned indicator */}
       <div className="absolute top-4 right-4 left-4 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="px-3 py-1 rounded bg-accent text-white text-xs font-extrabold shadow">
+          <span className="px-2.5 py-1 rounded bg-accent text-white text-[11px] font-bold">
             {active.category}
           </span>
           {isPinned && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-navy/85 border border-white/20 text-white text-xs font-bold backdrop-blur-sm">
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-black/60 text-white text-[11px] font-semibold backdrop-blur-sm">
               <Pin className="w-3 h-3" />
               مثبت
             </span>
@@ -91,34 +91,34 @@ export function HeroCarousel({ slides, pinnedSet, onSelectArticle }: HeroCarouse
             <button
               type="button"
               onClick={() => setIndex((prev) => (prev - 1 + count) % count)}
-              className="w-9 h-9 rounded-full bg-slate-950/65 text-white hover:bg-accent transition-colors flex items-center justify-center backdrop-blur-sm cursor-pointer"
+              className="w-8 h-8 rounded-full bg-black/50 text-white hover:bg-accent transition-colors flex items-center justify-center backdrop-blur-sm cursor-pointer"
               aria-label="الخبر السابق"
             >
-              <ChevronRight className="w-5 h-5" />
+              <ChevronRight className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={() => setIndex((prev) => (prev + 1) % count)}
-              className="w-9 h-9 rounded-full bg-slate-950/65 text-white hover:bg-accent transition-colors flex items-center justify-center backdrop-blur-sm cursor-pointer"
+              className="w-8 h-8 rounded-full bg-black/50 text-white hover:bg-accent transition-colors flex items-center justify-center backdrop-blur-sm cursor-pointer"
               aria-label="الخبر التالي"
             >
-              <ChevronLeft className="w-5 h-5" />
+              <ChevronLeft className="w-4 h-4" />
             </button>
           </div>
         )}
       </div>
 
       {/* Bottom editorial overlay */}
-      <div className="absolute inset-x-0 bottom-0 p-5 sm:p-7 space-y-2.5">
-        <p className="text-xs font-semibold text-white/80">
+      <div className="absolute inset-x-0 bottom-0 p-5 sm:p-7 space-y-2">
+        <p className="text-xs font-medium text-white/80">
           {active.source} · <span className="tabular-nums">{formatRelativeArabic(active.pubDate)}</span>
         </p>
 
-        <h2 className="font-display text-xl sm:text-2xl lg:text-[28px] font-extrabold text-white leading-snug">
+        <h2 className="font-display text-xl sm:text-2xl lg:text-[30px] font-extrabold text-white leading-snug">
           <button
             type="button"
             onClick={() => onSelectArticle(active)}
-            className="text-right hover:text-red-200 transition-colors cursor-pointer line-clamp-2"
+            className="text-right hover:text-stone-200 transition-colors cursor-pointer line-clamp-2"
           >
             {active.title}
           </button>
@@ -139,8 +139,8 @@ export function HeroCarousel({ slides, pinnedSet, onSelectArticle }: HeroCarouse
                 type="button"
                 onClick={() => setIndex(idx)}
                 aria-label={`عرض الخبر ${idx + 1}`}
-                className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                  idx === index ? 'w-7 bg-accent' : 'w-2.5 bg-white/45 hover:bg-white/80'
+                className={`h-1 rounded-full transition-all cursor-pointer ${
+                  idx === index ? 'w-7 bg-white' : 'w-2 bg-white/40 hover:bg-white/75'
                 }`}
               />
             ))}

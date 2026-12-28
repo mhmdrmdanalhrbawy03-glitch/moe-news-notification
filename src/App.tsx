@@ -10,6 +10,13 @@ import { Navbar } from './components/layout/Navbar';
 import { ArticleReader } from './components/news/ArticleReader';
 import { AdminSection, AdminWorkspace } from './components/pages/AdminWorkspace';
 import { ExplorePage } from './components/pages/ExplorePage';
+import {
+  AboutPage,
+  ContactPage,
+  DeveloperPage,
+  PrivacyPage,
+  TermsPage,
+} from './components/pages/InfoPages';
 import { NotificationsPage } from './components/pages/NotificationsPage';
 import { SavedPage } from './components/pages/SavedPage';
 import { PublishNewsModal } from './components/PublishNewsModal';
@@ -91,7 +98,14 @@ export default function App() {
     return localStorage.getItem(THEME_KEY) === 'dark';
   });
 
-  const [activePage, setActivePage] = useState<AppPage>('home');
+  const [activePage, setActivePage] = useState<AppPage>(() => {
+    if (typeof window === 'undefined') return 'home';
+    const path = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+    if (path === 'about' || path === 'privacy' || path === 'terms' || path === 'developer' || path === 'contact') {
+      return path;
+    }
+    return 'home';
+  });
   const [exploreCategory, setExploreCategory] = useState<string>('all');
   const [exploreQuery, setExploreQuery] = useState<string>('');
   const [adminInitialSection, setAdminInitialSection] = useState<AdminSection>('overview');
@@ -409,6 +423,15 @@ export default function App() {
       if (query !== undefined) setExploreQuery(query);
       if (page === 'notifications') handleMarkAllRead();
       if (page === 'admin') setAdminInitialSection('overview');
+      if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/news/')) {
+        const targetPath =
+          page === 'about' || page === 'privacy' || page === 'terms' || page === 'developer' || page === 'contact'
+            ? `/${page}`
+            : '/';
+        if (window.location.pathname !== targetPath) {
+          window.history.replaceState(null, '', targetPath);
+        }
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     [handleMarkAllRead],
@@ -633,7 +656,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[#f4f6fa] dark:bg-[#08121f] text-slate-900 dark:text-slate-100 flex flex-col transition-colors pb-16 lg:pb-0">
+    <div className="min-h-screen bg-[#fbf9f5] dark:bg-[#111110] text-stone-900 dark:text-stone-100 flex flex-col transition-colors pb-16 lg:pb-0">
       <Navbar
         portalTitle={settings.portalTitle}
         activePage={activePage}
@@ -752,11 +775,46 @@ export default function App() {
             onNotifyToast={showToast}
           />
         )}
+
+        {activePage === 'about' && (
+          <AboutPage settings={settings} onNavigate={handleNavigate} />
+        )}
+
+        {activePage === 'privacy' && (
+          <PrivacyPage settings={settings} onNavigate={handleNavigate} />
+        )}
+
+        {activePage === 'terms' && (
+          <TermsPage settings={settings} onNavigate={handleNavigate} />
+        )}
+
+        {activePage === 'developer' && (
+          <DeveloperPage
+            settings={settings}
+            isAdmin={isAdmin}
+            onNavigate={handleNavigate}
+            onNotifyToast={showToast}
+            onOpenAdminSettings={() => {
+              setAdminInitialSection('settings');
+              setActivePage('admin');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+
+        {activePage === 'contact' && (
+          <ContactPage
+            settings={settings}
+            onNavigate={handleNavigate}
+            onNotifyToast={showToast}
+          />
+        )}
       </main>
 
       <Footer
         portalTitle={settings.portalTitle}
         credit={settings.credit}
+        contactPhone={settings.contactPhone}
         isAdmin={isAdmin}
         onNavigate={handleNavigate}
       />

@@ -108,27 +108,21 @@ export function ExplorePage({
 
   return (
     <div className="space-y-6">
-      {/* Deep Navy Editorial Masthead Banner */}
-      <div className="bg-navy text-white rounded-xl p-6 sm:p-7 border-t-[3px] border-accent shadow-md flex flex-col md:flex-row md:items-center justify-between gap-5">
+      {/* Clean Broadsheet Editorial Masthead */}
+      <div className="border-b border-stone-300 dark:border-stone-800 pb-5 flex flex-col md:flex-row md:items-end justify-between gap-5">
         <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            {category !== 'all' && (
-              <span
-                className="w-2.5 h-7 rounded-sm inline-block"
-                style={{ backgroundColor: getCategoryColor(category) }}
-              />
-            )}
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-stone-900 dark:text-stone-50">
               {category === 'all' ? 'الأقسام والأرشيف الكامل' : category}
             </h1>
             {category !== 'all' && (
               <button
                 type="button"
                 onClick={() => onToggleFollowCategory(category)}
-                className={`h-8 px-3 rounded-lg text-xs font-extrabold inline-flex items-center gap-1.5 border cursor-pointer transition-colors ${
+                className={`h-8 px-3 rounded-md text-xs font-bold inline-flex items-center gap-1.5 border cursor-pointer transition-colors ${
                   followedCategories.includes(category)
                     ? 'bg-accent text-white border-accent'
-                    : 'bg-white/10 text-white border-white/25 hover:bg-accent hover:border-accent'
+                    : 'border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-accent hover:text-accent'
                 }`}
               >
                 {followedCategories.includes(category) ? (
@@ -145,7 +139,7 @@ export function ExplorePage({
               </button>
             )}
           </div>
-          <p className="text-sm text-slate-300 max-w-xl">
+          <p className="text-sm text-stone-600 dark:text-stone-400 max-w-xl">
             {categoryInfo
               ? categoryInfo.desc
               : 'تصفح وابحث في جميع أخبار مصر والعالم ووزارة التربية والتعليم مع دعم قراءة النص الكامل والمتابعة التلقائية.'}
@@ -153,7 +147,7 @@ export function ExplorePage({
         </div>
 
         <div className="relative w-full md:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-stone-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="search"
             value={query}
@@ -162,13 +156,13 @@ export function ExplorePage({
               setVisibleCount(12);
             }}
             placeholder="ابحث بالعنوان أو المصدر..."
-            className="w-full h-11 rounded-lg bg-navy-light border border-white/15 focus:border-gold pr-10 pl-9 text-sm text-white placeholder:text-slate-400 focus:outline-none"
+            className="w-full h-10 rounded-md bg-white dark:bg-[#1a1918] border border-stone-300 dark:border-stone-700 focus:border-accent pr-10 pl-9 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none"
           />
           {query && (
             <button
               type="button"
               onClick={() => onQueryChange('')}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>

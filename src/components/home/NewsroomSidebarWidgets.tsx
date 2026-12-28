@@ -65,8 +65,8 @@ export function KeywordWatchlistWidget({
   }, [articles, keywords]);
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3 shadow-sm">
-      <h3 className="font-display text-sm font-extrabold text-navy dark:text-white border-b border-slate-100 dark:border-slate-800 pb-3 inline-flex items-center gap-2 w-full">
+    <div className="pt-5 border-t border-stone-200 dark:border-stone-800 space-y-3">
+      <h3 className="font-display text-sm font-extrabold text-stone-900 dark:text-stone-50 inline-flex items-center gap-2 w-full">
         <BellRing className="w-4 h-4 text-accent" />
         <span>رادار الكلمات التي تهمك</span>
       </h3>
@@ -76,12 +76,12 @@ export function KeywordWatchlistWidget({
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="أضف كلمة (مثل: الذهب، صلاح...)"
-          className="flex-1 min-w-0 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 text-xs text-navy dark:text-white focus:outline-none focus:border-accent"
+          placeholder="أضف كلمة (الذهب، صلاح...)"
+          className="flex-1 min-w-0 h-9 rounded-md border border-stone-300 dark:border-stone-700 bg-transparent px-3 text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:border-accent"
         />
         <button
           type="submit"
-          className="h-9 px-3 rounded-lg bg-navy dark:bg-accent text-white text-xs font-bold hover:bg-accent cursor-pointer inline-flex items-center gap-1 shrink-0 transition-colors"
+          className="h-9 px-3 rounded-md bg-stone-900 dark:bg-stone-100 text-stone-50 dark:text-stone-900 text-xs font-bold hover:bg-accent dark:hover:bg-accent dark:hover:text-white cursor-pointer inline-flex items-center gap-1 shrink-0 transition-colors"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>إضافة</span>
@@ -89,7 +89,7 @@ export function KeywordWatchlistWidget({
       </form>
 
       {keywordCounts.length === 0 ? (
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-xs text-stone-500 dark:text-stone-400">
           أضف أي كلمة مفتاحية لمتابعة كل الأخبار الجديدة المتعلقة بها فوراً.
         </p>
       ) : (
@@ -97,22 +97,22 @@ export function KeywordWatchlistWidget({
           {keywordCounts.map(({ kw, count }) => (
             <div
               key={kw}
-              className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 overflow-hidden"
+              className="inline-flex items-center rounded-md border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1a1918] overflow-hidden"
             >
               <button
                 type="button"
                 onClick={() => onSearchKeyword(kw)}
-                className="px-2.5 py-1.5 text-xs font-bold text-navy dark:text-slate-100 hover:text-accent inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="px-2.5 py-1.5 text-xs font-bold text-stone-800 dark:text-stone-200 hover:text-accent inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <span>{kw}</span>
-                <span className="px-1.5 py-0.5 rounded bg-navy/10 dark:bg-white/10 text-[10px] font-extrabold tabular-nums text-accent">
+                <span className="text-[11px] font-bold tabular-nums text-accent">
                   {count}
                 </span>
               </button>
               <button
                 type="button"
                 onClick={() => handleRemove(kw)}
-                className="px-1.5 py-1.5 text-slate-400 hover:text-accent hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer transition-colors"
+                className="px-1.5 py-1.5 text-stone-400 hover:text-accent cursor-pointer transition-colors"
                 aria-label={`إزالة ${kw}`}
               >
                 <X className="w-3 h-3" />
@@ -185,28 +185,28 @@ export function TrendingClustersWidget({
   if (trends.length === 0) return null;
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3 shadow-sm">
-      <h3 className="font-display text-sm font-extrabold text-navy dark:text-white border-b border-slate-100 dark:border-slate-800 pb-3 inline-flex items-center gap-2 w-full">
+    <div className="pt-5 border-t border-stone-200 dark:border-stone-800 space-y-3">
+      <h3 className="font-display text-sm font-extrabold text-stone-900 dark:text-stone-50 inline-flex items-center gap-2 w-full">
         <Flame className="w-4 h-4 text-accent" />
         <span>الأكثر تداولاً الآن بين المصادر</span>
       </h3>
-      <ol className="space-y-2">
+      <ol className="divide-y divide-stone-200/70 dark:divide-stone-800">
         {trends.map((t, idx) => (
           <li key={t.word}>
             <button
               type="button"
               onClick={() => onSearchTopic(t.word)}
-              className="w-full flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 text-right cursor-pointer transition-colors group"
+              className="w-full flex items-center justify-between gap-2 py-2.5 text-right cursor-pointer transition-colors group"
             >
               <span className="inline-flex items-center gap-2.5 min-w-0">
-                <span className="w-5 h-5 rounded-md bg-navy/10 dark:bg-white/10 text-[11px] font-extrabold text-navy dark:text-gold flex items-center justify-center tabular-nums shrink-0">
+                <span className="text-xs font-extrabold text-stone-400 group-hover:text-accent tabular-nums shrink-0 w-4">
                   {idx + 1}
                 </span>
-                <span className="text-xs font-extrabold text-navy dark:text-white group-hover:text-accent truncate">
+                <span className="text-xs font-bold text-stone-900 dark:text-stone-100 group-hover:text-accent truncate">
                   {t.word}
                 </span>
               </span>
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+              <span className="text-[11px] font-medium text-stone-500 dark:text-stone-400 tabular-nums shrink-0">
                 {t.count} خبر · {t.sourceCount} مصادر
               </span>
             </button>

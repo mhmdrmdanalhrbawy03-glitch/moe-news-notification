@@ -110,47 +110,45 @@ export function LiveMarketStrip({ onPulseUpdate }: LiveMarketStripProps = {}) {
   const sar = data.rates.find((r) => r.code === 'SAR');
 
   return (
-    <section className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
-      <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <section className="border-y border-stone-200 dark:border-stone-800 bg-white/70 dark:bg-[#1a1918]/70 overflow-hidden">
+      <div className="px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
-          {/* Weather Pill */}
+          {/* Weather Info */}
           {data.weather && (
-            <div className="inline-flex items-center gap-2 font-bold text-navy dark:text-white">
-              <span className="w-7 h-7 rounded-lg bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                <WeatherIcon code={data.weather.code} className="w-4 h-4" />
-              </span>
+            <div className="inline-flex items-center gap-2 font-bold text-stone-900 dark:text-stone-100">
+              <WeatherIcon code={data.weather.code} className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
               <span className="inline-flex items-center gap-1">
                 <MapPin className="w-3 h-3 text-accent" />
                 <select
                   value={cityId}
                   onChange={(e) => handleCityChange(e.target.value)}
-                  className="bg-transparent font-extrabold text-navy dark:text-white focus:outline-none cursor-pointer"
+                  className="bg-transparent font-extrabold text-stone-900 dark:text-stone-100 focus:outline-none cursor-pointer"
                   aria-label="اختر المدينة لحالة الطقس"
                 >
                   {CITY_OPTIONS.map((c) => (
-                    <option key={c.id} value={c.id} className="text-slate-900 bg-white">
+                    <option key={c.id} value={c.id} className="text-stone-900 bg-white">
                       {c.nameAr}
                     </option>
                   ))}
                 </select>
               </span>
-              <span className="text-sm font-extrabold tabular-nums text-sky-700 dark:text-sky-300">
+              <span className="text-sm font-extrabold tabular-nums text-stone-900 dark:text-stone-50">
                 {data.weather.tempC}°C
               </span>
-              <span className="hidden sm:inline text-slate-500 dark:text-slate-400 font-semibold">
+              <span className="hidden sm:inline text-stone-500 dark:text-stone-400 font-medium">
                 {data.weather.labelAr}
               </span>
             </div>
           )}
 
           {data.weather && (usd || data.gold) && (
-            <span aria-hidden="true" className="hidden md:inline text-slate-300 dark:text-slate-700">|</span>
+            <span aria-hidden="true" className="hidden md:inline text-stone-300 dark:text-stone-700">|</span>
           )}
 
           {/* FX Highlights */}
           {usd && (
-            <div className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
-              <span className="text-slate-500 dark:text-slate-400">الدولار:</span>
+            <div className="inline-flex items-center gap-1.5 font-medium text-stone-700 dark:text-stone-300 tabular-nums">
+              <span className="text-stone-500 dark:text-stone-400">الدولار:</span>
               <span className="font-extrabold text-emerald-700 dark:text-emerald-400">
                 {usd.egp.toFixed(2)} ج.م
               </span>
@@ -158,27 +156,27 @@ export function LiveMarketStrip({ onPulseUpdate }: LiveMarketStripProps = {}) {
           )}
 
           {eur && (
-            <div className="hidden lg:inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
-              <span className="text-slate-500 dark:text-slate-400">اليورو:</span>
-              <span className="font-extrabold text-navy dark:text-white">{eur.egp.toFixed(2)} ج.م</span>
+            <div className="hidden lg:inline-flex items-center gap-1.5 font-medium text-stone-700 dark:text-stone-300 tabular-nums">
+              <span className="text-stone-500 dark:text-stone-400">اليورو:</span>
+              <span className="font-extrabold text-stone-900 dark:text-stone-100">{eur.egp.toFixed(2)} ج.م</span>
             </div>
           )}
 
           {sar && (
-            <div className="hidden xl:inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
-              <span className="text-slate-500 dark:text-slate-400">الريال:</span>
-              <span className="font-extrabold text-navy dark:text-white">{sar.egp.toFixed(2)} ج.م</span>
+            <div className="hidden xl:inline-flex items-center gap-1.5 font-medium text-stone-700 dark:text-stone-300 tabular-nums">
+              <span className="text-stone-500 dark:text-stone-400">الريال:</span>
+              <span className="font-extrabold text-stone-900 dark:text-stone-100">{sar.egp.toFixed(2)} ج.م</span>
             </div>
           )}
 
           {/* Gold 21K Highlight */}
           {data.gold && (
             <>
-              <span aria-hidden="true" className="hidden sm:inline text-slate-300 dark:text-slate-700">|</span>
-              <div className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
-                <Coins className="w-3.5 h-3.5 text-gold shrink-0" />
-                <span className="text-slate-500 dark:text-slate-400">ذهب عيار 21:</span>
-                <span className="font-extrabold text-amber-700 dark:text-gold">
+              <span aria-hidden="true" className="hidden sm:inline text-stone-300 dark:text-stone-700">|</span>
+              <div className="inline-flex items-center gap-1.5 font-medium text-stone-700 dark:text-stone-300 tabular-nums">
+                <Coins className="w-3.5 h-3.5 text-amber-700 dark:text-amber-500 shrink-0" />
+                <span className="text-stone-500 dark:text-stone-400">ذهب 21:</span>
+                <span className="font-extrabold text-amber-800 dark:text-amber-400">
                   {data.gold.egp21.toLocaleString('en-US')} ج.م
                 </span>
               </div>
@@ -186,22 +184,22 @@ export function LiveMarketStrip({ onPulseUpdate }: LiveMarketStripProps = {}) {
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => openShare('all')}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 text-[11px] font-bold hover:bg-emerald-600 hover:text-white cursor-pointer transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 text-[11px] font-bold hover:border-accent hover:text-accent cursor-pointer transition-colors"
             title="مشاركة الطقس والعملات والذهب"
             aria-label="مشاركة الطقس والأسعار"
           >
-            <Share2 className="w-3.5 h-3.5" />
+            <Share2 className="w-3 h-3" />
             <span className="hidden sm:inline">مشاركة</span>
           </button>
           <button
             type="button"
             onClick={() => void loadPulse(cityId)}
             disabled={loading}
-            className="p-1.5 rounded-lg text-slate-500 hover:text-accent hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors disabled:opacity-50"
+            className="p-1.5 rounded-md text-stone-500 hover:text-accent cursor-pointer transition-colors disabled:opacity-50"
             title="تحديث الأسعار والطقس"
             aria-label="تحديث الأسعار والطقس"
           >
@@ -210,7 +208,7 @@ export function LiveMarketStrip({ onPulseUpdate }: LiveMarketStripProps = {}) {
           <button
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-navy dark:text-slate-200 hover:bg-navy hover:text-white dark:hover:bg-accent cursor-pointer transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-stone-900 dark:bg-stone-100 text-stone-50 dark:text-stone-900 text-[11px] font-bold hover:bg-accent dark:hover:bg-accent dark:hover:text-white cursor-pointer transition-colors"
           >
             <span>{expanded ? 'إخفاء' : 'كل الأسعار'}</span>
             {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -220,7 +218,7 @@ export function LiveMarketStrip({ onPulseUpdate }: LiveMarketStripProps = {}) {
 
       {/* Expandable Full Live Market & Weather Panel */}
       {expanded && (
-        <div className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0b1628] px-4 py-4 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+        <div className="border-t border-stone-200 dark:border-stone-800 bg-stone-50/80 dark:bg-[#161514] px-4 py-4 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           {/* Weather Detail */}
           {data.weather && (
             <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2">

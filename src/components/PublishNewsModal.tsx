@@ -70,6 +70,10 @@ export function PublishNewsModal({
           hiddenIds: settings.hiddenIds,
           portalTitle: settings.portalTitle,
           credit: settings.credit,
+          contactPhone: settings.contactPhone || '',
+          contactEmail: settings.contactEmail || '',
+          developerName: settings.developerName || settings.credit,
+          developerBio: settings.developerBio || '',
         });
       }
 

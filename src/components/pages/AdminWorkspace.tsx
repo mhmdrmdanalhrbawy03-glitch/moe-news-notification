@@ -9,7 +9,10 @@ import {
   FileText,
   Image as ImageIcon,
   LayoutDashboard,
+  Mail,
+  MessageCircle,
   MessageSquare,
+  Phone,
   Pin,
   PinOff,
   RefreshCw,
@@ -49,20 +52,25 @@ import {
 import {
   addAdminMember,
   deleteComment,
+  deleteContactMessage,
   deleteCustomArticle,
   deleteNotification,
   fetchAdmins,
   fetchAllCommentsForAdmin,
   fetchAllCustomArticlesForAdmin,
+  fetchContactMessagesForAdmin,
   pushNotification,
   removeAdminMember,
   saveCustomArticle,
   savePortalSettings,
   setCommentStatus,
+  updateContactMessageStatus,
 } from '../../services/firestoreService';
 import {
   AdminMember,
   CommentItem,
+  ContactMessage,
+  ContactMessageStatus,
   NEWS_CATEGORIES,
   NewsArticle,
   NotificationItem,
@@ -75,6 +83,7 @@ import { AdminAudiencePanel } from './AdminAudiencePanel';
 
 export type AdminSection =
   | 'overview'
+  | 'messages'
   | 'audience'
   | 'publish'
   | 'notifications'
@@ -114,9 +123,19 @@ export function AdminWorkspace({
   const [breakingText, setBreakingText] = useState(settings.breaking.join('\n'));
   const [portalTitle, setPortalTitle] = useState(settings.portalTitle);
   const [credit, setCredit] = useState(settings.credit);
+  const [contactPhone, setContactPhone] = useState(settings.contactPhone || '');
+  const [contactEmail, setContactEmail] = useState(settings.contactEmail || '');
+  const [developerName, setDeveloperName] = useState(settings.developerName || settings.credit || '');
+  const [developerBio, setDeveloperBio] = useState(settings.developerBio || '');
   const [pinnedIds, setPinnedIds] = useState<string[]>(settings.pinnedIds);
   const [hiddenIds, setHiddenIds] = useState<string[]>(settings.hiddenIds);
   const [curateQuery, setCurateQuery] = useState('');
+
+  // Contact messages inbox
+  const [contactMessages, setContactMessages] = useState<ContactMessage[]>([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messageFilter, setMessageFilter] = useState<'all' | ContactMessageStatus>('all');
+  const [busyMessageId, setBusyMessageId] = useState<string | null>(null);
 
   // Custom articles & composer
   const [customArticles, setCustomArticles] = useState<NewsArticle[]>([]);
@@ -188,6 +207,18 @@ export function AdminWorkspace({
     }
   }, []);
 
+  const loadContactMessages = useCallback(async () => {
+    setMessagesLoading(true);
+    try {
+      const list = await fetchContactMessagesForAdmin();
+      setContactMessages(list);
+    } catch {
+      // Ignore if rules not deployed yet
+    } finally {
+      setMessagesLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     setSection(initialSection);
   }, [initialSection]);
@@ -196,6 +227,10 @@ export function AdminWorkspace({
     setBreakingText(settings.breaking.join('\n'));
     setPortalTitle(settings.portalTitle);
     setCredit(settings.credit);
+    setContactPhone(settings.contactPhone || '');
+    setContactEmail(settings.contactEmail || '');
+    setDeveloperName(settings.developerName || settings.credit || '');
+    setDeveloperBio(settings.developerBio || '');
     setPinnedIds(settings.pinnedIds);
     setHiddenIds(settings.hiddenIds);
   }, [settings]);
@@ -207,7 +242,8 @@ export function AdminWorkspace({
     fetchAdmins().then(setAdmins).catch(() => {});
     void loadAnalytics();
     void loadAudience();
-  }, [isAdmin, loadAnalytics, loadAudience]);
+    void loadContactMessages();
+  }, [isAdmin, loadAnalytics, loadAudience, loadContactMessages]);
 
   const categoryChartData = useMemo(() => {
     const counts = new Map<string, number>();
@@ -299,6 +335,10 @@ export function AdminWorkspace({
           hiddenIds: settings.hiddenIds,
           portalTitle: settings.portalTitle,
           credit: settings.credit,
+          contactPhone: settings.contactPhone || '',
+          contactEmail: settings.contactEmail || '',
+          developerName: settings.developerName || settings.credit,
+          developerBio: settings.developerBio || '',
         });
       }
 
@@ -338,8 +378,12 @@ export function AdminWorkspace({
         hiddenIds: nextHidden,
         portalTitle,
         credit,
+        contactPhone,
+        contactEmail,
+        developerName,
+        developerBio,
       });
-      showMsg(true, 'تم حفظ الإعدادات وتحديث الموقع لكل الزوار.');
+      showMsg(true, 'تم حفظ الإعدادات وتحديث بيانات التواصل والموقع لكل الزوار.');
       onDataChanged();
     } catch (err) {
       showMsg(false, err instanceof Error ? err.message : 'تعذر حفظ الإعدادات.');
@@ -387,13 +431,19 @@ export function AdminWorkspace({
     }
   };
 
-  const navItems: Array<{ id: AdminSection; label: string; icon: React.ElementType }> = [
+  const unreadMessagesCount = contactMessages.filter((m) => m.status === 'new').length;
+  const filteredMessages = contactMessages.filter((m) =>
+    messageFilter === 'all' ? true : m.status === messageFilter,
+  );
+
+  const navItems: Array<{ id: AdminSection; label: string; icon: React.ElementType; badge?: number }> = [
     { id: 'overview', label: 'الإحصائيات والنظرة العامة', icon: LayoutDashboard },
+    { id: 'messages', label: 'رسائل تواصل معنا', icon: Mail, badge: unreadMessagesCount },
     { id: 'audience', label: 'المستخدمون والتفاعلات', icon: Users },
     { id: 'publish', label: 'نشر ومشاركة خبر', icon: Send },
     { id: 'notifications', label: 'إدارة الإشعارات', icon: Bell },
     { id: 'curate', label: 'تثبيت وإخفاء الأخبار', icon: Pin },
-    { id: 'settings', label: 'شريط عاجل والهوية', icon: Settings },
+    { id: 'settings', label: 'الهوية ورقم التواصل', icon: Settings },
     { id: 'community', label: 'التعليقات والمشرفون', icon: MessageSquare },
   ];
 
@@ -404,16 +454,16 @@ export function AdminWorkspace({
   });
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {/* Persistent Deep Navy Admin Sidebar */}
-      <aside className="lg:col-span-3 bg-navy text-white rounded-xl p-4 space-y-4 lg:sticky lg:top-20 border-t-[3px] border-accent shadow-md">
-        <div className="px-2 pb-3 border-b border-white/10 flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-lg bg-accent text-white flex items-center justify-center shrink-0">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      {/* Clean Editorial Admin Sidebar */}
+      <aside className="lg:col-span-3 bg-white dark:bg-[#1a1918] border border-stone-200 dark:border-stone-800 rounded-lg p-4 space-y-4 lg:sticky lg:top-20">
+        <div className="px-2 pb-3 border-b border-stone-200 dark:border-stone-800 flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-md bg-stone-900 dark:bg-stone-100 text-stone-50 dark:text-stone-900 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-extrabold text-white truncate">مركز القيادة والتحليلات</p>
-            <p className="text-[11px] text-slate-300 truncate" dir="ltr">
+            <p className="text-sm font-extrabold text-stone-900 dark:text-stone-50 truncate">لوحة تحكم المالك</p>
+            <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate" dir="ltr">
               {user?.email}
             </p>
           </div>
@@ -436,15 +486,29 @@ export function AdminWorkspace({
                   if (item.id === 'audience') {
                     void loadAudience();
                   }
+                  if (item.id === 'messages') {
+                    void loadContactMessages();
+                  }
                 }}
-                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-md text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-colors ${
                   active
-                    ? 'bg-accent text-white'
-                    : 'text-slate-200 hover:bg-white/10'
+                    ? 'bg-stone-900 dark:bg-stone-100 text-stone-50 dark:text-stone-900'
+                    : 'text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800/70'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
+                <span className="inline-flex items-center gap-2.5">
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
+                </span>
+                {item.badge !== undefined && item.badge > 0 && (
+                  <span
+                    className={`min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums ${
+                      active ? 'bg-accent text-white' : 'bg-accent text-white'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -760,12 +824,237 @@ export function AdminWorkspace({
                     </dd>
                   </div>
                   <div className="py-2.5 flex justify-between">
+                    <dt className="text-slate-500">رسائل تواصل معنا (جديدة)</dt>
+                    <dd className="font-bold tabular-nums text-accent">
+                      {unreadMessagesCount} / {contactMessages.length}
+                    </dd>
+                  </div>
+                  <div className="py-2.5 flex justify-between">
                     <dt className="text-slate-500">المشرفون الإضافيون</dt>
                     <dd className="font-bold tabular-nums">{admins.length}</dd>
                   </div>
                 </dl>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Section 1A: Contact Us Messages Inbox */}
+        {section === 'messages' && (
+          <div className="space-y-5">
+            <div className="bg-white dark:bg-[#1a1918] border border-stone-200 dark:border-stone-800 rounded-lg px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 className="font-display text-lg sm:text-xl font-extrabold text-stone-900 dark:text-stone-50 flex items-center gap-2">
+                  <Mail className="w-5 h-5 text-accent" />
+                  <span>رسائل نموذج تواصل معنا</span>
+                </h1>
+                <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+                  إجمالي الرسائل: {contactMessages.length} · رسائل جديدة غير مقروءة: {unreadMessagesCount}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={messagesLoading}
+                onClick={() => void loadContactMessages()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-800 dark:text-stone-200 hover:border-accent cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${messagesLoading ? 'animate-spin' : ''}`} />
+                <span>تحديث الرسائل</span>
+              </button>
+            </div>
+
+            {/* Filter tabs */}
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  { id: 'all', label: `الكل (${contactMessages.length})` },
+                  { id: 'new', label: `جديد (${unreadMessagesCount})` },
+                  { id: 'read', label: `مقروء (${contactMessages.filter((m) => m.status === 'read').length})` },
+                  { id: 'replied', label: `تم الرد (${contactMessages.filter((m) => m.status === 'replied').length})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setMessageFilter(tab.id)}
+                  className={`px-3.5 py-1.5 rounded-md text-xs font-bold border cursor-pointer transition-colors ${
+                    messageFilter === tab.id
+                      ? 'bg-stone-900 dark:bg-stone-100 text-stone-50 dark:text-stone-900 border-stone-900 dark:border-stone-100'
+                      : 'bg-white dark:bg-[#1a1918] text-stone-600 dark:text-stone-300 border-stone-200 dark:border-stone-800 hover:border-accent'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Messages List */}
+            {messagesLoading && contactMessages.length === 0 ? (
+              <div className="bg-white dark:bg-[#1a1918] border border-stone-200 dark:border-stone-800 rounded-lg p-10 text-center text-sm text-stone-500">
+                جاري تحميل الرسائل...
+              </div>
+            ) : filteredMessages.length === 0 ? (
+              <div className="bg-white dark:bg-[#1a1918] border border-stone-200 dark:border-stone-800 rounded-lg p-10 text-center text-sm text-stone-500">
+                لا توجد رسائل في هذا القسم حالياً.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {filteredMessages.map((msg) => {
+                  const isBusy = busyMessageId === msg.id;
+                  const cleanDigits = (msg.phone || '').replace(/[^\d]/g, '');
+                  const waHref = cleanDigits
+                    ? cleanDigits.startsWith('01') && cleanDigits.length === 11
+                      ? `https://wa.me/2${cleanDigits}`
+                      : `https://wa.me/${cleanDigits}`
+                    : '';
+
+                  return (
+                    <article
+                      key={msg.id}
+                      className="bg-white dark:bg-[#1a1918] border border-stone-200 dark:border-stone-800 rounded-lg p-5 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-100 dark:border-stone-800 pb-3">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="font-display text-sm font-extrabold text-stone-900 dark:text-stone-50">
+                              {msg.name}
+                            </span>
+                            <span aria-hidden="true" className="text-stone-300">·</span>
+                            <span
+                              className={`font-bold ${
+                                msg.status === 'new'
+                                  ? 'text-accent'
+                                  : msg.status === 'replied'
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-stone-500'
+                              }`}
+                            >
+                              {msg.status === 'new' ? 'جديدة' : msg.status === 'replied' ? 'تم الرد' : 'مقروءة'}
+                            </span>
+                            <span aria-hidden="true" className="text-stone-300">·</span>
+                            <span className="text-stone-500 tabular-nums">{formatTimestampArabic(msg.createdAt)}</span>
+                          </div>
+                          <p className="text-xs font-bold text-stone-700 dark:text-stone-300">
+                            الموضوع: {msg.subject || 'رسالة من صفحة تواصل معنا'}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {msg.status !== 'read' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={async () => {
+                                setBusyMessageId(msg.id);
+                                try {
+                                  await updateContactMessageStatus(msg.id, 'read');
+                                  setContactMessages((prev) =>
+                                    prev.map((m) => (m.id === msg.id ? { ...m, status: 'read' } : m)),
+                                  );
+                                  showMsg(true, 'تم تحديد الرسالة كمقروءة.');
+                                } catch (err) {
+                                  showMsg(false, err instanceof Error ? err.message : 'تعذر التحديث.');
+                                } finally {
+                                  setBusyMessageId(null);
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 text-[11px] font-bold hover:border-stone-900 cursor-pointer disabled:opacity-50"
+                            >
+                              تحديد كمقروءة
+                            </button>
+                          )}
+                          {msg.status !== 'replied' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={async () => {
+                                setBusyMessageId(msg.id);
+                                try {
+                                  await updateContactMessageStatus(msg.id, 'replied');
+                                  setContactMessages((prev) =>
+                                    prev.map((m) => (m.id === msg.id ? { ...m, status: 'replied' } : m)),
+                                  );
+                                  showMsg(true, 'تم تحديد الرسالة كتم الرد.');
+                                } catch (err) {
+                                  showMsg(false, err instanceof Error ? err.message : 'تعذر التحديث.');
+                                } finally {
+                                  setBusyMessageId(null);
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              تم الرد
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={async () => {
+                              setBusyMessageId(msg.id);
+                              try {
+                                await deleteContactMessage(msg.id);
+                                setContactMessages((prev) => prev.filter((m) => m.id !== msg.id));
+                                showMsg(true, 'تم حذف الرسالة.');
+                              } catch (err) {
+                                showMsg(false, err instanceof Error ? err.message : 'تعذر حذف الرسالة.');
+                              } finally {
+                                setBusyMessageId(null);
+                              }
+                            }}
+                            className="p-1.5 rounded-md text-stone-400 hover:text-accent cursor-pointer disabled:opacity-50"
+                            title="حذف الرسالة"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <p className="text-sm text-stone-800 dark:text-stone-200 leading-relaxed whitespace-pre-wrap break-words">
+                        {msg.message}
+                      </p>
+
+                      {(msg.phone || msg.email) && (
+                        <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-stone-100 dark:border-stone-800 text-xs">
+                          {msg.phone && (
+                            <>
+                              <a
+                                href={`tel:${msg.phone.replace(/[^\d+]/g, '')}`}
+                                dir="ltr"
+                                className="inline-flex items-center gap-1.5 font-bold text-stone-800 dark:text-stone-200 hover:text-accent"
+                              >
+                                <Phone className="w-3.5 h-3.5 text-accent" />
+                                <span>{msg.phone}</span>
+                              </a>
+                              {waHref && (
+                                <a
+                                  href={waHref}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  <span>واتساب</span>
+                                </a>
+                              )}
+                            </>
+                          )}
+                          {msg.email && (
+                            <a
+                              href={`mailto:${msg.email}`}
+                              dir="ltr"
+                              className="inline-flex items-center gap-1.5 font-bold text-stone-700 dark:text-stone-300 hover:text-accent"
+                            >
+                              <Mail className="w-3.5 h-3.5 text-stone-400" />
+                              <span>{msg.email}</span>
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -1180,8 +1469,15 @@ export function AdminWorkspace({
 
         {/* Section 5: Settings */}
         {section === 'settings' && (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5">
-            <h2 className="font-display text-lg font-extrabold">شريط عاجل وهوية الموقع</h2>
+          <div className="bg-white dark:bg-[#1a1918] border border-stone-200 dark:border-stone-800 rounded-lg p-6 space-y-6">
+            <div>
+              <h2 className="font-display text-lg font-extrabold text-stone-900 dark:text-stone-50">
+                الهوية، شريط عاجل، وبيانات المطور والتواصل
+              </h2>
+              <p className="text-xs text-stone-500 mt-1">
+                تظهر بيانات رقم التواصل والبريد ونبذة المطور مباشرة في صفحتي «عن المطور» و«تواصل معنا» وأسفل الموقع.
+              </p>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold mb-1.5">اسم الموقع</label>
@@ -1189,33 +1485,88 @@ export function AdminWorkspace({
                   type="text"
                   value={portalTitle}
                   onChange={(e) => setPortalTitle(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm"
+                  className="w-full rounded-md border border-stone-300 dark:border-stone-700 bg-transparent px-3.5 py-2.5 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold mb-1.5">القائم على الموقع</label>
+                <label className="block text-xs font-bold mb-1.5">القائم على الموقع (يظهر في الفوتر)</label>
                 <input
                   type="text"
                   value={credit}
                   onChange={(e) => setCredit(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm"
+                  className="w-full rounded-md border border-stone-300 dark:border-stone-700 bg-transparent px-3.5 py-2.5 text-sm"
                 />
               </div>
             </div>
-            <div>
+
+            <div className="pt-4 border-t border-stone-200 dark:border-stone-800 space-y-4">
+              <h3 className="font-display text-sm font-extrabold text-stone-900 dark:text-stone-100">
+                بيانات المطور ورقم التواصل العام
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-bold mb-1.5">اسم المطور</label>
+                  <input
+                    type="text"
+                    maxLength={SCHEMA_LIMITS.developerNameMax}
+                    value={developerName}
+                    onChange={(e) => setDeveloperName(e.target.value)}
+                    placeholder="محمد رمضان الحرباوي"
+                    className="w-full rounded-md border border-stone-300 dark:border-stone-700 bg-transparent px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1.5">رقم التواصل (هاتف / واتساب)</label>
+                  <input
+                    type="tel"
+                    dir="ltr"
+                    maxLength={SCHEMA_LIMITS.phoneMax}
+                    value={contactPhone}
+                    onChange={(e) => setContactPhone(e.target.value)}
+                    placeholder="01XXXXXXXXX"
+                    className="w-full rounded-md border border-stone-300 dark:border-stone-700 bg-transparent px-3.5 py-2.5 text-sm text-right"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1.5">البريد الإلكتروني للتواصل</label>
+                  <input
+                    type="email"
+                    dir="ltr"
+                    maxLength={SCHEMA_LIMITS.emailMax}
+                    value={contactEmail}
+                    onChange={(e) => setContactEmail(e.target.value)}
+                    placeholder="name@example.com"
+                    className="w-full rounded-md border border-stone-300 dark:border-stone-700 bg-transparent px-3.5 py-2.5 text-sm text-right"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1.5">نبذة عن المطور (اختياري)</label>
+                <textarea
+                  rows={3}
+                  maxLength={SCHEMA_LIMITS.developerBioMax}
+                  value={developerBio}
+                  onChange={(e) => setDeveloperBio(e.target.value)}
+                  placeholder="اكتب نبذة مختصرة عنك أو عن خبرتك تظهر في صفحة عن المطور..."
+                  className="w-full rounded-md border border-stone-300 dark:border-stone-700 bg-transparent px-3.5 py-2.5 text-sm leading-relaxed"
+                />
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-stone-200 dark:border-stone-800">
               <label className="block text-xs font-bold mb-1.5">عناوين شريط عاجل (سطر لكل عنوان، حد أقصى 5)</label>
               <textarea
                 value={breakingText}
                 onChange={(e) => setBreakingText(e.target.value)}
                 rows={4}
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm leading-relaxed"
+                className="w-full rounded-md border border-stone-300 dark:border-stone-700 bg-transparent px-3.5 py-2.5 text-sm leading-relaxed"
               />
             </div>
             <button
               type="button"
               disabled={busy}
               onClick={() => handleSaveSettings()}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-accent text-white text-sm font-bold hover:bg-accent-dark cursor-pointer"
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-md bg-accent text-white text-sm font-bold hover:opacity-90 cursor-pointer disabled:opacity-60"
             >
               <Save className="w-4 h-4" />
               حفظ الإعدادات

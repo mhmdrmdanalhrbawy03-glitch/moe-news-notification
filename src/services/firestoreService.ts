@@ -18,6 +18,8 @@ import {
   AdminMember,
   BookmarkItem,
   CommentItem,
+  ContactMessage,
+  ContactMessageStatus,
   NEWS_CATEGORIES,
   NewsArticle,
   NotificationItem,
@@ -32,6 +34,10 @@ export const DEFAULT_PORTAL_SETTINGS: PortalSettings = {
   hiddenIds: [],
   portalTitle: 'أخبار التعليم',
   credit: 'محمد رمضان الحرباوي',
+  contactPhone: '',
+  contactEmail: '',
+  developerName: 'محمد رمضان الحرباوي',
+  developerBio: '',
 };
 
 // ---------- Portal Settings ----------
@@ -51,6 +57,12 @@ export async function fetchPortalSettings(): Promise<PortalSettings> {
       credit: typeof data.credit === 'string' && data.credit.trim()
         ? data.credit.trim()
         : DEFAULT_PORTAL_SETTINGS.credit,
+      contactPhone: typeof data.contactPhone === 'string' ? data.contactPhone.trim().slice(0, SCHEMA_LIMITS.phoneMax) : '',
+      contactEmail: typeof data.contactEmail === 'string' ? data.contactEmail.trim().slice(0, SCHEMA_LIMITS.emailMax) : '',
+      developerName: typeof data.developerName === 'string' && data.developerName.trim()
+        ? data.developerName.trim().slice(0, SCHEMA_LIMITS.developerNameMax)
+        : DEFAULT_PORTAL_SETTINGS.developerName,
+      developerBio: typeof data.developerBio === 'string' ? data.developerBio.trim().slice(0, SCHEMA_LIMITS.developerBioMax) : '',
       updatedAt: data.updatedAt,
       updatedBy: data.updatedBy,
     };
@@ -79,6 +91,10 @@ export async function savePortalSettings(settings: Omit<PortalSettings, 'updated
     ),
     portalTitle: settings.portalTitle.trim().slice(0, SCHEMA_LIMITS.portalTitleMax) || DEFAULT_PORTAL_SETTINGS.portalTitle,
     credit: settings.credit.trim().slice(0, SCHEMA_LIMITS.creditMax) || DEFAULT_PORTAL_SETTINGS.credit,
+    contactPhone: (settings.contactPhone || '').trim().slice(0, SCHEMA_LIMITS.phoneMax),
+    contactEmail: (settings.contactEmail || '').trim().slice(0, SCHEMA_LIMITS.emailMax),
+    developerName: (settings.developerName || '').trim().slice(0, SCHEMA_LIMITS.developerNameMax) || DEFAULT_PORTAL_SETTINGS.developerName,
+    developerBio: (settings.developerBio || '').trim().slice(0, SCHEMA_LIMITS.developerBioMax),
     updatedAt: serverTimestamp(),
     updatedBy: uid,
   };
@@ -482,4 +498,89 @@ export async function deleteNotification(id: string): Promise<void> {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
 }
+
+// ---------- Contact Messages ----------
+export interface ContactMessageInput {
+  name: string;
+  phone: string;
+  email: string;
+  subject: string;
+  message: string;
+}
+
+export async function submitContactMessage(input: ContactMessageInput): Promise<string> {
+  const name = input.name.trim().slice(0, SCHEMA_LIMITS.displayNameMax);
+  const phone = input.phone.trim().slice(0, SCHEMA_LIMITS.phoneMax);
+  const email = input.email.trim().slice(0, SCHEMA_LIMITS.emailMax);
+  const subject = input.subject.trim().slice(0, SCHEMA_LIMITS.contactSubjectMax);
+  const message = input.message.trim().slice(0, SCHEMA_LIMITS.contactMessageMax);
+
+  if (name.length < 2) {
+    throw new Error('يرجى كتابة الاسم بشكل صحيح (حرفين على الأقل).');
+  }
+  if (message.length < SCHEMA_LIMITS.contactMessageMin) {
+    throw new Error('يرجى كتابة رسالتك (5 أحرف على الأقل).');
+  }
+
+  const userId = auth.currentUser?.uid || 'guest';
+  const msgId = makeSafeId('msg');
+  const path = `contactMessages/${msgId}`;
+  try {
+    await setDoc(doc(db, 'contactMessages', msgId), {
+      name,
+      phone,
+      email,
+      subject: subject || 'رسالة من صفحة تواصل معنا',
+      message,
+      status: 'new' as ContactMessageStatus,
+      userId,
+      createdAt: serverTimestamp(),
+    });
+    return msgId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchContactMessagesForAdmin(): Promise<ContactMessage[]> {
+  const path = 'contactMessages';
+  try {
+    const q = query(collection(db, path), limit(150));
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<ContactMessage, 'id'>),
+    }));
+    list.sort(
+      (a, b) =>
+        new Date(timestampToIso(b.createdAt)).getTime() -
+        new Date(timestampToIso(a.createdAt)).getTime(),
+    );
+    return list;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function updateContactMessageStatus(
+  id: string,
+  status: ContactMessageStatus,
+): Promise<void> {
+  const path = `contactMessages/${id}`;
+  try {
+    await updateDoc(doc(db, 'contactMessages', id), { status });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteContactMessage(id: string): Promise<void> {
+  const path = `contactMessages/${id}`;
+  try {
+    await deleteDoc(doc(db, 'contactMessages', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
 

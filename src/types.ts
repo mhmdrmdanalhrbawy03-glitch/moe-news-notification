@@ -50,6 +50,12 @@ export const SCHEMA_LIMITS = {
   photoUrlMax: 600,
   displayNameMax: 120,
   emailMax: 180,
+  phoneMax: 24,
+  developerNameMax: 120,
+  developerBioMax: 1000,
+  contactSubjectMax: 140,
+  contactMessageMin: 5,
+  contactMessageMax: 2000,
   commentMin: 2,
   commentMax: 600,
   notifTitleMin: 2,
@@ -96,8 +102,26 @@ export interface PortalSettings {
   hiddenIds: string[];
   portalTitle: string;
   credit: string;
+  contactPhone?: string;
+  contactEmail?: string;
+  developerName?: string;
+  developerBio?: string;
   updatedAt?: unknown;
   updatedBy?: string;
+}
+
+export type ContactMessageStatus = 'new' | 'read' | 'replied';
+
+export interface ContactMessage {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  subject: string;
+  message: string;
+  status: ContactMessageStatus;
+  userId: string;
+  createdAt?: unknown;
 }
 
 export interface BookmarkItem {

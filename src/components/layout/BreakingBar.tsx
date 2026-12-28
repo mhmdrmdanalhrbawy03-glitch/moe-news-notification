@@ -26,32 +26,31 @@ export function BreakingBar({ headlines, onHeadlineClick }: BreakingBarProps) {
 
   return (
     <div
-      className="bg-navy-light text-white border-b border-white/10"
+      className="bg-stone-100/90 dark:bg-[#161514] text-stone-900 dark:text-stone-100 border-b border-stone-200 dark:border-stone-800"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-10 flex items-center gap-2.5 sm:gap-3">
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-accent text-white text-[11px] font-extrabold whitespace-nowrap shrink-0">
-          <span className={`w-1.5 h-1.5 rounded-full bg-white ${paused ? '' : 'animate-pulse'}`} />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-10 flex items-center gap-3">
+        <span className="px-2 py-0.5 rounded bg-accent text-white text-[11px] font-extrabold whitespace-nowrap shrink-0">
           عاجل
         </span>
         <button
           key={`${currentIdx}-${current.slice(0, 10)}`}
           type="button"
           onClick={() => onHeadlineClick(current)}
-          className="flex-1 min-w-0 text-right text-xs sm:text-[13px] font-semibold text-slate-100 hover:text-red-200 truncate cursor-pointer animate-slide-in"
+          className="flex-1 min-w-0 text-right text-xs sm:text-[13px] font-semibold text-stone-800 dark:text-stone-200 hover:text-accent truncate cursor-pointer animate-slide-in"
         >
           {current}
         </button>
         {count > 1 && (
-          <div className="flex items-center gap-0.5 shrink-0">
-            <span className="hidden sm:inline text-[10px] font-bold text-slate-400 tabular-nums ml-1">
-              {currentIdx + 1}/{count}
+          <div className="flex items-center gap-0.5 shrink-0 text-stone-500 dark:text-stone-400">
+            <span className="hidden sm:inline text-[11px] font-semibold tabular-nums ml-1.5">
+              {currentIdx + 1} / {count}
             </span>
             <button
               type="button"
               onClick={() => setPaused((p) => !p)}
-              className="p-1 text-slate-300 hover:text-gold cursor-pointer"
+              className="p-1 hover:text-stone-900 dark:hover:text-stone-100 cursor-pointer"
               aria-label={paused ? 'تشغيل الشريط' : 'إيقاف مؤقت'}
               title={paused ? 'تشغيل الشريط' : 'إيقاف مؤقت'}
             >
@@ -60,7 +59,7 @@ export function BreakingBar({ headlines, onHeadlineClick }: BreakingBarProps) {
             <button
               type="button"
               onClick={() => setIdx((prev) => (prev - 1 + count) % count)}
-              className="p-1 text-slate-300 hover:text-white cursor-pointer"
+              className="p-1 hover:text-stone-900 dark:hover:text-stone-100 cursor-pointer"
               aria-label="الخبر السابق"
             >
               <ChevronRight className="w-4 h-4" />
@@ -68,7 +67,7 @@ export function BreakingBar({ headlines, onHeadlineClick }: BreakingBarProps) {
             <button
               type="button"
               onClick={() => setIdx((prev) => (prev + 1) % count)}
-              className="p-1 text-slate-300 hover:text-white cursor-pointer"
+              className="p-1 hover:text-stone-900 dark:hover:text-stone-100 cursor-pointer"
               aria-label="الخبر التالي"
             >
               <ChevronLeft className="w-4 h-4" />

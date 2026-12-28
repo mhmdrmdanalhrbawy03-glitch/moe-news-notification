@@ -92,12 +92,20 @@ service cloud.firestore {
     // ---------- Entity Validators ----------
     function isValidPortalSettings(data) {
       return data.keys().hasAll(['breaking', 'pinnedIds', 'hiddenIds', 'portalTitle', 'credit', 'updatedAt', 'updatedBy'])
-        && data.keys().hasOnly(['breaking', 'pinnedIds', 'hiddenIds', 'portalTitle', 'credit', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly([
+          'breaking', 'pinnedIds', 'hiddenIds', 'portalTitle', 'credit',
+          'contactPhone', 'contactEmail', 'developerName', 'developerBio',
+          'updatedAt', 'updatedBy'
+        ])
         && isValidStringArray(data.breaking, 5)
         && isValidStringArray(data.pinnedIds, 20)
         && isValidStringArray(data.hiddenIds, 100)
         && isBoundedString(data.portalTitle, 2, 80)
         && isBoundedString(data.credit, 2, 100)
+        && (!('contactPhone' in data) || isBoundedString(data.contactPhone, 0, 24))
+        && (!('contactEmail' in data) || isBoundedString(data.contactEmail, 0, 180))
+        && (!('developerName' in data) || isBoundedString(data.developerName, 0, 120))
+        && (!('developerBio' in data) || isBoundedString(data.developerBio, 0, 1000))
         && data.updatedAt == request.time
         && isValidId(data.updatedBy)
         && data.updatedBy == request.auth.uid;
@@ -254,6 +262,19 @@ service cloud.firestore {
         && ((isSignedIn() && data.userId == request.auth.uid) || (!isSignedIn() && data.userId == 'guest'));
     }
 
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['name', 'phone', 'email', 'subject', 'message', 'status', 'userId', 'createdAt'])
+        && data.keys().hasOnly(['name', 'phone', 'email', 'subject', 'message', 'status', 'userId', 'createdAt'])
+        && isBoundedString(data.name, 2, 120)
+        && isBoundedString(data.phone, 0, 24)
+        && isBoundedString(data.email, 0, 180)
+        && isBoundedString(data.subject, 0, 140)
+        && isBoundedString(data.message, 5, 2000)
+        && data.status in ['new', 'read', 'replied']
+        && isValidId(data.userId)
+        && data.createdAt is timestamp;
+    }
+
     // ---------- /settings/portal ----------
     match /settings/{docId} {
       allow get: if isValidId(docId) && docId == 'portal';
@@ -262,7 +283,11 @@ service cloud.firestore {
         && isAdmin();
       allow update: if isVerified() && isValidId(docId) && docId == 'portal'
         && isValidPortalSettings(incoming())
-        && incoming().diff(existing()).affectedKeys().hasOnly(['breaking', 'pinnedIds', 'hiddenIds', 'portalTitle', 'credit', 'updatedAt', 'updatedBy'])
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'breaking', 'pinnedIds', 'hiddenIds', 'portalTitle', 'credit',
+          'contactPhone', 'contactEmail', 'developerName', 'developerBio',
+          'updatedAt', 'updatedBy'
+        ])
         && isAdmin();
       allow delete: if false;
     }
@@ -422,6 +447,29 @@ service cloud.firestore {
       allow create: if isValidId(eventId) && isValidInteractionEvent(incoming());
       allow update: if false;
       allow delete: if isAdmin() && isValidId(eventId);
+    }
+
+    // ---------- /contactMessages/{messageId} (Public submit, Admin-only inbox) ----------
+    match /contactMessages/{messageId} {
+      allow get: if isValidId(messageId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(messageId)
+        && isValidContactMessage(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time
+        && ((isSignedIn() && incoming().userId == request.auth.uid) || (!isSignedIn() && incoming().userId == 'guest'));
+      allow update: if isVerified() && isValidId(messageId)
+        && isValidContactMessage(incoming())
+        && incoming().name == existing().name
+        && incoming().phone == existing().phone
+        && incoming().email == existing().email
+        && incoming().subject == existing().subject
+        && incoming().message == existing().message
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        && isAdmin();
+      allow delete: if isVerified() && isValidId(messageId) && isAdmin();
     }
   }
 }

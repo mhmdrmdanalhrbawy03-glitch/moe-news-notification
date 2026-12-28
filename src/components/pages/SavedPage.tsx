@@ -31,12 +31,12 @@ export function SavedPage({
 
   return (
     <div className="space-y-6">
-      <div className="bg-navy text-white rounded-xl p-6 sm:p-7 border-t-[3px] border-accent shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="border-b border-stone-300 dark:border-stone-800 pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-stone-900 dark:text-stone-50">
             الأخبار المحفوظة
           </h1>
-          <p className="text-sm text-slate-300 tabular-nums mt-1">
+          <p className="text-sm text-stone-600 dark:text-stone-400 tabular-nums mt-1">
             {user
               ? `لديك ${bookmarks.length} خبر محفوظ ومتزامن مع حسابك`
               : `لديك ${bookmarks.length} خبر محفوظ على هذا الجهاز`}
@@ -44,27 +44,27 @@ export function SavedPage({
         </div>
 
         <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-stone-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="ابحث داخل المحفوظات..."
-            className="w-full h-10 rounded-lg bg-navy-light border border-white/15 focus:border-gold pr-10 pl-4 text-sm text-white placeholder:text-slate-400 focus:outline-none"
+            className="w-full h-10 rounded-md bg-white dark:bg-[#1a1918] border border-stone-300 dark:border-stone-700 focus:border-accent pr-10 pl-4 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none"
           />
         </div>
       </div>
 
       {!user && (
-        <div className="bg-amber-50/90 dark:bg-amber-950/30 border border-gold/40 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <p className="font-bold text-navy dark:text-slate-100 inline-flex items-center gap-2">
-            <Bookmark className="w-4 h-4 text-gold shrink-0" />
+        <div className="bg-stone-100 dark:bg-[#1a1918] border border-stone-200 dark:border-stone-800 rounded-md px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <p className="font-semibold text-stone-800 dark:text-stone-200 inline-flex items-center gap-2">
+            <Bookmark className="w-4 h-4 text-accent shrink-0" />
             <span>محفوظاتك متاحة على هذا الجهاز الآن — سجّل الدخول لمزامنتها على كل أجهزتك.</span>
           </p>
           <button
             type="button"
             onClick={openAuthModal}
-            className="px-3.5 py-1.5 rounded-lg bg-navy dark:bg-accent text-white font-bold hover:opacity-90 cursor-pointer shrink-0"
+            className="px-3.5 py-1.5 rounded-md bg-stone-900 dark:bg-stone-100 text-stone-50 dark:text-stone-900 font-bold hover:bg-accent dark:hover:bg-accent dark:hover:text-white cursor-pointer shrink-0 transition-colors"
           >
             تسجيل الدخول للمزامنة
           </button>

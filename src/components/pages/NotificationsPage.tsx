@@ -88,45 +88,41 @@ export function NotificationsPage({
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      <div className="bg-navy text-white rounded-xl p-6 sm:p-7 border-t-[3px] border-accent shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-lg bg-accent/20 text-gold flex items-center justify-center shrink-0">
-            <Bell className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="font-display text-2xl font-extrabold text-white leading-tight">
-              مركز الإشعارات والمتابعة الذكية
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
-              إشعارات تلقائية للأخبار المهمة وتغيّر الأسعار وأي قسم أو كلمة تختار متابعتها
-            </p>
-          </div>
+      <div className="border-b border-stone-300 dark:border-stone-800 pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-stone-900 dark:text-stone-50 leading-tight inline-flex items-center gap-2.5">
+            <Bell className="w-6 h-6 text-accent" />
+            <span>مركز الإشعارات والمتابعة</span>
+          </h1>
+          <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-400">
+            إشعارات تلقائية للأخبار المهمة وتغيّر الأسعار وأي قسم أو كلمة تختار متابعتها
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setShowPrefs((prev) => !prev)}
-            className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg bg-navy-light border border-white/15 text-xs font-bold text-slate-100 hover:border-gold cursor-pointer"
+            className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-md border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-800 dark:text-stone-200 hover:border-stone-900 cursor-pointer"
           >
-            <Settings2 className="w-4 h-4 text-gold" />
+            <Settings2 className="w-4 h-4" />
             <span>{showPrefs ? 'إخفاء الإعدادات' : 'إعدادات المتابعة'}</span>
           </button>
 
           <button
             type="button"
             onClick={onMarkAllRead}
-            className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg bg-navy-light border border-white/15 text-xs font-bold text-slate-100 hover:border-gold cursor-pointer"
+            className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-md border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-800 dark:text-stone-200 hover:border-stone-900 cursor-pointer"
           >
-            <CheckCheck className="w-4 h-4 text-gold" />
-            تحديد الكل كمقروء
+            <CheckCheck className="w-4 h-4" />
+            تحديد كمقروء
           </button>
 
           {!browserAlertsEnabled && typeof window !== 'undefined' && 'Notification' in window && (
             <button
               type="button"
               onClick={onEnableBrowserAlerts}
-              className="h-9 px-3.5 rounded-lg bg-white text-navy text-xs font-bold cursor-pointer hover:bg-slate-100"
+              className="h-9 px-3.5 rounded-md bg-stone-900 dark:bg-stone-100 text-stone-50 dark:text-stone-900 text-xs font-bold cursor-pointer hover:bg-accent dark:hover:bg-accent dark:hover:text-white"
             >
               تفعيل تنبيهات الجهاز
             </button>
@@ -136,7 +132,7 @@ export function NotificationsPage({
             <button
               type="button"
               onClick={onOpenAdminNotifications}
-              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg bg-accent text-white text-xs font-bold hover:bg-accent-dark cursor-pointer"
+              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-md bg-accent text-white text-xs font-bold hover:opacity-90 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               إرسال إشعار
