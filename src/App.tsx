@@ -60,8 +60,31 @@ const INITIAL_FEED = initialNewsData as NewsArticle[];
 const READ_NOTIF_KEY = 'moe-news-last-read-notif';
 const THEME_KEY = 'moe-news-theme';
 
+const GUEST_BOOKMARKS_KEY = 'moe-news-guest-bookmarks';
+
+function readGuestBookmarks(): BookmarkItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(GUEST_BOOKMARKS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as BookmarkItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveGuestBookmarks(items: BookmarkItem[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(GUEST_BOOKMARKS_KEY, JSON.stringify(items.slice(0, 100)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export default function App() {
-  const { user, authReady, isAdmin, authError, openAuthModal, clearAuthError } = useAuth();
+  const { user, authReady, isAdmin, authError, clearAuthError } = useAuth();
 
   const [dark, setDark] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -266,12 +289,13 @@ export default function App() {
   }, [showToast]);
 
   useEffect(() => {
-    if (!authReady || !user) {
-      setBookmarks([]);
+    if (!authReady) return;
+    if (!user) {
+      setBookmarks(readGuestBookmarks());
       return;
     }
     fetchUserBookmarks(user.uid)
-      .then(setBookmarks)
+      .then((cloud) => setBookmarks(cloud))
       .catch(() => setBookmarks([]));
   }, [authReady, user]);
 
@@ -473,11 +497,37 @@ export default function App() {
 
   const handleToggleBookmark = useCallback(
     async (article: NewsArticle) => {
+      const exists = bookmarkedIdSet.has(article.id);
       if (!user) {
-        openAuthModal();
+        if (exists) {
+          setBookmarks((prev) => {
+            const next = prev.filter((b) => b.articleId !== article.id);
+            saveGuestBookmarks(next);
+            return next;
+          });
+          showToast('تمت إزالة الخبر من المحفوظات.');
+        } else {
+          const item: BookmarkItem = {
+            articleId: article.id,
+            userId: 'guest',
+            title: article.title,
+            source: article.source,
+            category: article.category,
+            link: article.link,
+            image: article.image,
+            excerpt: article.excerpt,
+            pubDate: article.pubDate,
+          };
+          setBookmarks((prev) => {
+            const next = [item, ...prev.filter((b) => b.articleId !== article.id)];
+            saveGuestBookmarks(next);
+            return next;
+          });
+          showToast('تم حفظ الخبر على جهازك.');
+        }
         return;
       }
-      if (bookmarkedIdSet.has(article.id)) {
+      if (exists) {
         try {
           await removeUserBookmark(user.uid, article.id);
           void adjustBookmarkCounter(-1);
@@ -510,12 +560,19 @@ export default function App() {
         }
       }
     },
-    [user, bookmarkedIdSet, openAuthModal, showToast],
+    [user, bookmarkedIdSet, showToast],
   );
 
   const handleRemoveBookmark = useCallback(
     async (articleId: string) => {
-      if (!user) return;
+      if (!user) {
+        setBookmarks((prev) => {
+          const next = prev.filter((b) => b.articleId !== articleId);
+          saveGuestBookmarks(next);
+          return next;
+        });
+        return;
+      }
       try {
         await removeUserBookmark(user.uid, articleId);
         void adjustBookmarkCounter(-1);

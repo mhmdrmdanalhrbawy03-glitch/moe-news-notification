@@ -110,9 +110,11 @@ export function NewsStoriesStrip({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeIdx, paused, stories.length]);
 
-  // Keyboard navigation
+  // Keyboard navigation + body scroll lock
   useEffect(() => {
     if (activeIdx === null) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setActiveIdx(null);
       else if (e.key === 'ArrowLeft') goNext();
@@ -123,7 +125,10 @@ export function NewsStoriesStrip({
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeIdx, stories.length]);
 

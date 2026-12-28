@@ -29,29 +29,6 @@ export function SavedPage({
     );
   }, [bookmarks, q]);
 
-  if (!user) {
-    return (
-      <div className="max-w-lg mx-auto my-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-t-[3px] border-t-accent rounded-xl p-8 text-center space-y-4 shadow-sm">
-        <div className="w-14 h-14 rounded-xl bg-navy text-gold flex items-center justify-center mx-auto">
-          <Bookmark className="w-6 h-6" />
-        </div>
-        <h1 className="font-display text-2xl font-extrabold text-navy dark:text-white">
-          احفظ أخبارك المهمة في حسابك
-        </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-          سجّل الدخول بالاسم ورقم الهاتف أو البريد الإلكتروني أو Google لمزامنة الأخبار التي تحفظها والرجوع إليها في أي وقت.
-        </p>
-        <button
-          type="button"
-          onClick={openAuthModal}
-          className="px-6 py-2.5 rounded-lg bg-accent text-white text-sm font-bold hover:bg-accent-dark transition-colors cursor-pointer"
-        >
-          تسجيل الدخول
-        </button>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
       <div className="bg-navy text-white rounded-xl p-6 sm:p-7 border-t-[3px] border-accent shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -60,7 +37,9 @@ export function SavedPage({
             الأخبار المحفوظة
           </h1>
           <p className="text-sm text-slate-300 tabular-nums mt-1">
-            لديك {bookmarks.length} خبر محفوظ ومتزامن مع حسابك
+            {user
+              ? `لديك ${bookmarks.length} خبر محفوظ ومتزامن مع حسابك`
+              : `لديك ${bookmarks.length} خبر محفوظ على هذا الجهاز`}
           </p>
         </div>
 
@@ -75,6 +54,22 @@ export function SavedPage({
           />
         </div>
       </div>
+
+      {!user && (
+        <div className="bg-amber-50/90 dark:bg-amber-950/30 border border-gold/40 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <p className="font-bold text-navy dark:text-slate-100 inline-flex items-center gap-2">
+            <Bookmark className="w-4 h-4 text-gold shrink-0" />
+            <span>محفوظاتك متاحة على هذا الجهاز الآن — سجّل الدخول لمزامنتها على كل أجهزتك.</span>
+          </p>
+          <button
+            type="button"
+            onClick={openAuthModal}
+            className="px-3.5 py-1.5 rounded-lg bg-navy dark:bg-accent text-white font-bold hover:opacity-90 cursor-pointer shrink-0"
+          >
+            تسجيل الدخول للمزامنة
+          </button>
+        </div>
+      )}
 
       {filtered.length === 0 ? (
         <div className="py-16 text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">

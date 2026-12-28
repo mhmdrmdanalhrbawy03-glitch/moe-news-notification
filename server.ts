@@ -75,6 +75,25 @@ async function startServer() {
     res.json(payload);
   });
 
+  app.get('/sitemap.xml', async (req, res) => {
+    const origin = getRequestOrigin(req);
+    const result = await fetchLiveNews(false, true);
+    const nowIso = new Date().toISOString();
+    const esc = (v: string) =>
+      v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+    const urls = [
+      `<url><loc>${esc(origin)}/</loc><lastmod>${nowIso}</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>`,
+      ...result.data.slice(0, 200).map((art) => {
+        const d = new Date(art.pubDate);
+        const lm = Number.isNaN(d.getTime()) ? nowIso : d.toISOString();
+        return `<url><loc>${esc(`${origin}/news/${encodeURIComponent(art.id)}`)}</loc><lastmod>${lm}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>`;
+      }),
+    ];
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=1800');
+    res.status(200).send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>`);
+  });
+
   app.get('/api/og-image', async (req, res) => {
     const targetUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
     if (!targetUrl || !isAllowedOgImageUrl(targetUrl)) {

@@ -14,6 +14,7 @@ import {
   Sun,
   Wind,
 } from 'lucide-react';
+import { MarketCalculator } from './MarketCalculator';
 import {
   MarketPulseSnapshot,
   MarketShareModal,
@@ -334,6 +335,9 @@ export function LiveMarketStrip({ onPulseUpdate }: LiveMarketStripProps = {}) {
               </ul>
             </div>
           )}
+
+          {/* Live Currency & Gold Calculator */}
+          <MarketCalculator data={data} />
         </div>
       )}
 

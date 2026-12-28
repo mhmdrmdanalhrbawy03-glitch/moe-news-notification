@@ -1,7 +1,8 @@
 {
   "rewrites": [
+    { "source": "/sitemap.xml", "destination": "/api/sitemap" },
     { "source": "/news/:id", "destination": "/api/og?id=:id" },
-    { "source": "/((?!api/|assets/|src/|images/|manifest\\.webmanifest|icon\\.svg|robots\\.txt).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|assets/|src/|images/|manifest\\.webmanifest|icon\\.svg|robots\\.txt|ads\\.txt|sitemap\\.xml).*)", "destination": "/index.html" }
   ],
   "headers": [
     {

@@ -124,6 +124,16 @@ export function ArticleReader({
   const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null);
   const [commentFeedback, setCommentFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
+  // Lock background page scroll while reader modal is open
+  useEffect(() => {
+    if (!article) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [article]);
+
   // Reset scroll & stop speech when switching articles or closing
   useEffect(() => {
     setScrollProgress(0);
@@ -298,6 +308,22 @@ export function ArticleReader({
     setScrollProgress(Math.min(100, Math.max(0, (el.scrollTop / total) * 100)));
   };
 
+  const speakWithRate = (rate: 1 | 1.25 | 1.5) => {
+    if (!speechSupported) return;
+    const textToRead = `${article.title}. ${paragraphs.slice(0, 12).join('. ')}`;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(textToRead);
+    utter.lang = 'ar-EG';
+    utter.rate = rate;
+    const voices = window.speechSynthesis.getVoices();
+    const arabicVoice = voices.find((v) => v.lang.startsWith('ar'));
+    if (arabicVoice) utter.voice = arabicVoice;
+    utter.onend = () => setSpeechState('idle');
+    utter.onerror = () => setSpeechState('idle');
+    window.speechSynthesis.speak(utter);
+    setSpeechState('playing');
+  };
+
   const handleToggleSpeech = () => {
     if (!speechSupported) return;
     if (speechState === 'playing') {
@@ -310,18 +336,7 @@ export function ArticleReader({
       setSpeechState('playing');
       return;
     }
-    const textToRead = `${article.title}. ${paragraphs.slice(0, 12).join('. ')}`;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(textToRead);
-    utter.lang = 'ar-EG';
-    utter.rate = speechRate;
-    const voices = window.speechSynthesis.getVoices();
-    const arabicVoice = voices.find((v) => v.lang.startsWith('ar'));
-    if (arabicVoice) utter.voice = arabicVoice;
-    utter.onend = () => setSpeechState('idle');
-    utter.onerror = () => setSpeechState('idle');
-    window.speechSynthesis.speak(utter);
-    setSpeechState('playing');
+    speakWithRate(speechRate);
   };
 
   const handleStopSpeech = () => {
@@ -548,9 +563,14 @@ export function ArticleReader({
                         <>
                           <button
                             type="button"
-                            onClick={() =>
-                              setSpeechRate((r) => (r === 1 ? 1.25 : r === 1.25 ? 1.5 : 1))
-                            }
+                            onClick={() => {
+                              const nextRate: 1 | 1.25 | 1.5 =
+                                speechRate === 1 ? 1.25 : speechRate === 1.25 ? 1.5 : 1;
+                              setSpeechRate(nextRate);
+                              if (speechState === 'playing' || speechState === 'paused') {
+                                speakWithRate(nextRate);
+                              }
+                            }}
                             className="px-2 py-2 text-[11px] font-bold border-r border-white/15 hover:bg-navy-light cursor-pointer tabular-nums"
                             title="تغيير سرعة القراءة"
                           >
@@ -591,7 +611,7 @@ export function ArticleReader({
                         '',
                         ...paragraphs,
                         '',
-                        `اقرأ الخبر داخل بوابة أخبار التعليم:\n${buildArticleShareUrl(article.id)}`,
+                        `اقرأ الخبر كاملاً داخل الموقع:\n${buildArticleShareUrl(article.id)}`,
                       ].join('\n');
                       try {
                         await navigator.clipboard.writeText(text);
